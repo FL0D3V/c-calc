@@ -219,7 +219,7 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
     printf("\n");
   }
 
-  parser_execute_ex(arena, &lexer, vs, false);
+  parser_execute_ex(arena, &lexer, vs, true);
 
   if (verbose)
   {
@@ -228,7 +228,7 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
   }
 }
 
-static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose)
+static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose, bool usePrefixEqualsSign)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(input);
@@ -262,7 +262,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
     printf("\n");
   }
 
-  parser_t parser = parser_execute_ex(arena, &lexer, vs, false);
+  parser_t parser = parser_execute_ex(arena, &lexer, vs, usePrefixEqualsSign);
 
   if (verbose)
   {
@@ -434,7 +434,7 @@ static bool math_run(command_t *self, const char *programName, int argc, char **
   }
 
   // Finally execute the math expression.
-  bool evalResult = execute_math_expression(&arena, &inputString, &vs, verbose);
+  bool evalResult = execute_math_expression(&arena, &inputString, &vs, verbose, *exprFileName ? true : false);
 
 defer:
   change_global_program_mode(GPM_SINGLE_CLI_EXPRESSION_ARG);
@@ -841,20 +841,20 @@ static bool test_run(command_t *self, const char *programName, int argc, char **
       // Test 13
       {
           .input = "3 + 4 * 2 / (1 - 5) ^ 2 ^ 3",
-          .expectedResult = 3.00195,
+          .expectedResult = 3.00012,
           .expressionTree = node_binop(&arena, 0, OP_ADD,
                                        node_constant(&arena, 0, node_constant_value(3)),
-                                       node_binop(&arena, 0, OP_MUL,
-                                                  node_constant(&arena, 0, node_constant_value(4)),
-                                                  node_binop(&arena, 0, OP_DIV,
-                                                             node_constant(&arena, 0, node_constant_value(2)),
+                                       node_binop(&arena, 0, OP_DIV,
+                                                  node_binop(&arena, 0, OP_MUL,
+                                                             node_constant(&arena, 0, node_constant_value(4)),
+                                                             node_constant(&arena, 0, node_constant_value(2))),
+                                                  node_binop(&arena, 0, OP_POW,
+                                                             node_paren(&arena, 0,
+                                                                        node_binop(&arena, 0, OP_SUB,
+                                                                                   node_constant(&arena, 0, node_constant_value(1)),
+                                                                                   node_constant(&arena, 0, node_constant_value(5)))),
                                                              node_binop(&arena, 0, OP_POW,
-                                                                        node_binop(&arena, 0, OP_POW,
-                                                                                   node_paren(&arena, 0,
-                                                                                              node_binop(&arena, 7, OP_SUB,
-                                                                                                         node_constant(&arena, 0, node_constant_value(1)),
-                                                                                                         node_constant(&arena, 0, node_constant_value(5)))),
-                                                                                   node_constant(&arena, 0, node_constant_value(2))),
+                                                                        node_constant(&arena, 0, node_constant_value(2)),
                                                                         node_constant(&arena, 0, node_constant_value(3)))))),
       },
   };

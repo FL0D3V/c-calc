@@ -49,14 +49,19 @@ const char operatorTypeIdentifiers[OP_COUNT] = {
 // Exponents -> Mult / Divide -> Plus / Minus
 typedef enum
 {
-  BP_LINE = 1,
-  BP_POINT = 2,
-  BP_EXPONENT = 3,
+  // If equality checks should be implemented.
+  // BP_EQUALITY_CHECK, // E.g. -> '==', '!='
+  BP_LINE,
+  BP_POINT,
+  BP_EXPONENT,
 
   BP_COUNT,
 } e_precedence;
 
 const e_precedence operatorPrecedence[OP_COUNT] = {
+    // If equality checks should be implemented.
+    // [OP_IS_EQUAL_TO] = BP_EQUALITY_CHECK,
+    // [OP_NOT_EQUAL_TO] = BP_EQUALITY_CHECK,
     [OP_ADD] = BP_LINE,
     [OP_SUB] = BP_LINE,
     [OP_MUL] = BP_POINT,

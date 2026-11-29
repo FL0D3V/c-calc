@@ -1245,7 +1245,6 @@ static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSi
   return node;
 }
 
-// TODO: If the next operator has a smaller precedence than the last, it will enter an inifite loop.
 static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
 {
   ASSERT_NULL(arena);
@@ -1257,13 +1256,13 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
   if (*isError || lex_at_end(lexer))
     return NULL;
 
-  printf("START(%zu):\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), minPrecedence);
+  // printf("START(%zu):\t\t\t\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), *stackSize, minPrecedence);
 
   node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
   if (!lhs || *isError)
     return NULL;
 
-  printf("LEFT-DONE(%zu):\tLHS-TYPE = '%.08s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], minPrecedence);
+  // printf("LEFT-DONE(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, minPrecedence);
 
   while (!lex_at_end(lexer))
   {
@@ -1274,7 +1273,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
       // The specific primary function should handle that token
       if (*stackSize != 0)
       {
-        printf("STACK-END(%zu):\tLHS-TYPE = '%.08s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], minPrecedence);
+        // printf("STACK-END(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, minPrecedence);
         break;
       }
 
@@ -1285,11 +1284,11 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
     e_operator_type opType = opTok->as.op;
 
-    printf("CHECK(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], minPrecedence);
+    // printf("CHECK(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], minPrecedence);
 
     if (operatorPrecedence[opType] < minPrecedence)
     {
-      printf("BREAK(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tNEEDED-PREC = '%d',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], operatorPrecedence[opType], minPrecedence);
+      // printf("BREAK(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\tOP-PREC=%d,\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], operatorPrecedence[opType], minPrecedence);
       break;
     }
 
@@ -1304,19 +1303,18 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
       return NULL;
     }
 
-    printf("NEXT(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tNEXT-MIN-PREC = '%d',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], nextMinPrecedence, minPrecedence);
+    // printf("NEXT(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\tNEXT-PREC=%d,\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], nextMinPrecedence, minPrecedence);
 
-    // node_t *rhs = next_node_by_precedence(arena, lexer, stackSize, nextMinPrecedence, isError);
     node_t *rhs = try_parse_binop(arena, lexer, stackSize, nextMinPrecedence, isError);
     if (!rhs || *isError)
       return NULL;
 
-    printf("RETURN(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], minPrecedence);
+    // printf("RETURN(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], minPrecedence);
 
-    return node_binop(arena, opTok->cursor, opType, lhs, rhs);
+    lhs = node_binop(arena, opTok->cursor, opType, lhs, rhs);
   }
 
-  printf("RET-EARLY(%zu):\tLHS-TYPE = '%.08s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], minPrecedence);
+  // printf("RET-EARLY(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, minPrecedence);
 
   return lhs;
 }
