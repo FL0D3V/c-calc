@@ -1107,7 +1107,6 @@ void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, 
 
     assert(callStack.count == 0);
 
-    printf("\n");
     if (indented && i < vs->count - 1)
       printf("\n");
   }
@@ -2504,6 +2503,13 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
       node_t *arg = args->items[0];
 
       bool isArgTypeConst = arg->type == NT_CONSTANT && arg->as.constant.type != CN_VARIABLE;
+      bool isVariable = arg->type == NT_CONSTANT && arg->as.constant.type == CN_VARIABLE;
+      if (isVariable)
+      {
+        node_variable_t *variable = vs_find_variable_func_arg(vs, &arg->as.constant.as.variableName, callStack);
+        isVariable &= variable != NULL;
+      }
+      isArgTypeConst |= isVariable;
 
       if (indented && !isArgTypeConst)
         printf("\n");
