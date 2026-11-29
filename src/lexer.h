@@ -46,13 +46,12 @@ const char operatorTypeIdentifiers[OP_COUNT] = {
     [OP_POW] = '^',
 };
 
-// Primary (Brackets / Function / Constants) -> Exponents -> Point (Mult / Divide) -> Line (Add / Sub)
+// Exponents -> Mult / Divide -> Plus / Minus
 typedef enum
 {
-  BP_LINE,
-  BP_POINT,
-  BP_EXPONENT,
-  BP_PRIMARY,
+  BP_LINE = 1,
+  BP_POINT = 2,
+  BP_EXPONENT = 3,
 
   BP_COUNT,
 } e_precedence;
@@ -72,6 +71,32 @@ const bool operatorRightAssociative[OP_COUNT] = {
     [OP_DIV] = false,
     [OP_POW] = true,
 };
+
+typedef struct
+{
+  e_precedence prec;
+  bool rightAssoc;
+} operator_info_t;
+
+operator_info_t op_info_by_type(e_operator_type type)
+{
+  assert(type < OP_COUNT);
+  return (operator_info_t){
+      .prec = operatorPrecedence[type],
+      .rightAssoc = operatorRightAssociative[type],
+  };
+}
+
+e_precedence next_op_prec_by_type(e_operator_type type)
+{
+  assert(type < OP_COUNT);
+  operator_info_t info = op_info_by_type(type);
+  e_precedence prec = info.prec;
+  e_precedence nextMinPrec = prec;
+  if (!info.rightAssoc)
+    nextMinPrec++;
+  return nextMinPrec;
+}
 
 const char *operatorTypeNames[OP_COUNT] = {
     [OP_ADD] = "plus",
@@ -533,6 +558,12 @@ typedef struct
   bool isError;
 } tokenizer_t;
 
+bool tokenizer_is_valid(tokenizer_t *tokenizer)
+{
+  assert(tokenizer);
+  return !tokenizer->isError && tokenizer->count > 0;
+}
+
 input_token_t *tokenizer_at(tokenizer_t *tokenizer, size_t index)
 {
   ASSERT_NULL(tokenizer);
@@ -836,11 +867,8 @@ typedef struct
   token_t *items;
   size_t capacity;
   size_t count;
-
-  bool isError;
-
-  // Could be used to internally traverse from first to last token without having to check an external variable.
   size_t pos;
+  bool isError;
 } lexer_t;
 
 typedef bool (*lex_comparator_func)(lexer_t *lexer, token_t *current, size_t pos);
@@ -1171,6 +1199,13 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
   ASSERT_NULL(tokenizer);
 
   lexer_t lexer = {0};
+
+  if (!tokenizer_is_valid(tokenizer))
+  {
+    lexer.isError = true;
+    return lexer;
+  }
+
   input_token_t *currentToken = NULL;
   input_token_t *lastToken = NULL;
 

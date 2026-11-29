@@ -755,11 +755,11 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, bool indented);
 
 static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
-static node_t *try_parse_prefix_expression(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
+static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
-static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence precedence, bool *isError);
+static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError);
 
 static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *node, bool indented, size_t depth, vs_call_stack_t *callStack);
 void print_node(arena_t *arena, node_variable_stack_t *vs, node_t *node, bool indented);
@@ -817,7 +817,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected a valid expression!");
+    S_ERROR(lex_current_cursor(lexer), "Invalid variable definition!");
     *isError = true;
     return false;
   }
@@ -1002,7 +1002,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected a valid expression!");
+    S_ERROR(lex_current_cursor(lexer), "Invalid variable definition!");
     *isError = true;
     return false;
   }
@@ -1113,72 +1113,6 @@ void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, 
   }
 }
 
-static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  ASSERT_NULL(stackSize);
-  ASSERT_NULL(isError);
-  assert(lex_is_valid(lexer));
-
-  if (*isError)
-    return NULL;
-
-  node_t *node = NULL;
-
-  if (!node)
-    node = try_parse_paren(arena, lexer, stackSize, isError);
-
-  if (!node && *isError)
-    return NULL;
-
-  if (!node)
-    node = try_parse_func(arena, lexer, stackSize, isError);
-
-  if (!node && *isError)
-    return NULL;
-
-  if (!node)
-    node = try_parse_prefix_expression(arena, lexer, stackSize, isError);
-
-  if (!node && *isError)
-    return NULL;
-
-  if (!node)
-    node = try_parse_constant(arena, lexer);
-
-  return node;
-}
-
-// TODO: FIX!
-static node_t *next_node_by_precedence(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence precedence, bool *isError)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  ASSERT_NULL(stackSize);
-  ASSERT_NULL(isError);
-  assert(lex_is_valid(lexer));
-
-  if (*isError)
-    return NULL;
-
-  node_t *node = NULL;
-
-  if (!node && precedence <= BP_EXPONENT)
-    node = try_parse_binop(arena, lexer, stackSize, precedence + 1, isError);
-
-  if (!node && *isError)
-    return NULL;
-
-  if (!node && precedence == BP_PRIMARY)
-    node = try_parse_primary(arena, lexer, stackSize, isError);
-
-  if (!node && *isError)
-    return NULL;
-
-  return node;
-}
-
 static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
 {
   ASSERT_NULL(arena);
@@ -1222,7 +1156,7 @@ static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   return node_constant(arena, token->cursor, constant);
 }
 
-static node_t *try_parse_prefix_expression(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
@@ -1230,10 +1164,7 @@ static node_t *try_parse_prefix_expression(arena_t *arena, lexer_t *lexer, size_
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
-    return NULL;
-
-  if (lex_at_end(lexer))
+  if (*isError || lex_at_end(lexer))
     return NULL;
 
   if (lex_current_not(lexer, TT_OPERATOR))
@@ -1280,11 +1211,7 @@ static node_t *try_parse_prefix_expression(arena_t *arena, lexer_t *lexer, size_
   return node_prefix_expression(arena, token->cursor, type, child);
 }
 
-// TODO: Fix right associative ('pow') and precedence parsing!
-// TODO: Maybe add optimizations like '10*1' to just '10', or '10/1' to just '10'
-//       Means that whenever a 1 occours in a point or pow precedence, remove the operator and just return
-//       the constant which isn't 1.
-static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence precedence, bool *isError)
+static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
@@ -1292,58 +1219,106 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
+  if (*isError || lex_at_end(lexer))
     return NULL;
 
-  if (lex_at_end(lexer))
+  node_t *node = NULL;
+
+  if (!node)
+    node = try_parse_paren(arena, lexer, stackSize, isError);
+  if (!node && *isError)
     return NULL;
 
-  node_t *lhs = next_node_by_precedence(arena, lexer, stackSize, precedence, isError);
+  if (!node)
+    node = try_parse_func(arena, lexer, stackSize, isError);
+  if (!node && *isError)
+    return NULL;
 
+  if (!node)
+    node = try_parse_unary_expression(arena, lexer, stackSize, isError);
+  if (!node && *isError)
+    return NULL;
+
+  if (!node)
+    node = try_parse_constant(arena, lexer);
+
+  return node;
+}
+
+// TODO: If the next operator has a smaller precedence than the last, it will enter an inifite loop.
+static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(lexer);
+  ASSERT_NULL(stackSize);
+  ASSERT_NULL(isError);
+  assert(lex_is_valid(lexer));
+
+  if (*isError || lex_at_end(lexer))
+    return NULL;
+
+  printf("START(%zu):\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), minPrecedence);
+
+  node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
   if (!lhs || *isError)
     return NULL;
 
-  if (lex_at_end(lexer))
-    return lhs;
+  printf("LEFT-DONE(%zu):\tLHS-TYPE = '%.08s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], minPrecedence);
 
-  if (lex_current_not(lexer, TT_OPERATOR))
+  while (!lex_at_end(lexer))
   {
-    // The specific functions should handle that token.
-    if (*stackSize != 0)
-      return lhs;
+    token_t *opTok = lex_current(lexer);
 
-    S_ERROR(lex_current_cursor(lexer), "Expected an operator!");
-    *isError = true;
-    return NULL;
+    if (lex_current_not(lexer, TT_OPERATOR))
+    {
+      // The specific primary function should handle that token
+      if (*stackSize != 0)
+      {
+        printf("STACK-END(%zu):\tLHS-TYPE = '%.08s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], minPrecedence);
+        break;
+      }
+
+      S_ERROR(lex_current_cursor(lexer), "Expected an operator!");
+      *isError = true;
+      return NULL;
+    }
+
+    e_operator_type opType = opTok->as.op;
+
+    printf("CHECK(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], minPrecedence);
+
+    if (operatorPrecedence[opType] < minPrecedence)
+    {
+      printf("BREAK(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tNEEDED-PREC = '%d',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], operatorPrecedence[opType], minPrecedence);
+      break;
+    }
+
+    e_precedence nextMinPrecedence = next_op_prec_by_type(opType);
+
+    lex_seek(lexer);
+
+    if (lex_at_end(lexer))
+    {
+      S_ERROR(lex_current_cursor(lexer) - 1, "Expected an expression after an operator!");
+      *isError = true;
+      return NULL;
+    }
+
+    printf("NEXT(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tNEXT-MIN-PREC = '%d',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], nextMinPrecedence, minPrecedence);
+
+    // node_t *rhs = next_node_by_precedence(arena, lexer, stackSize, nextMinPrecedence, isError);
+    node_t *rhs = try_parse_binop(arena, lexer, stackSize, nextMinPrecedence, isError);
+    if (!rhs || *isError)
+      return NULL;
+
+    printf("RETURN(%zu):\tLHS-TYPE = '%.08s',\tOPERATOR = '%s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], operatorTypeNames[opType], minPrecedence);
+
+    return node_binop(arena, opTok->cursor, opType, lhs, rhs);
   }
 
-  token_t *opTok = lex_current(lexer);
+  printf("RET-EARLY(%zu):\tLHS-TYPE = '%.08s',\tMIN-PREC = '%d'\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], minPrecedence);
 
-  e_operator_type opType = opTok->as.op;
-
-  // TODO: precedence is wrong!
-  if (precedence < operatorPrecedence[opType])
-  {
-    fprintf(stderr, "ERROR(%zu): Invalid precedence for current operator! (OPERATOR: '%s', PRECEDENCE = '%d')\n", lex_current_cursor(lexer), operatorTypeNames[opType], precedence);
-    *isError = true;
-    return NULL;
-  }
-
-  lex_seek(lexer);
-
-  if (lex_at_end(lexer))
-  {
-    S_ERROR(lex_current_cursor(lexer) - 1, "Expected an expression after an operator!");
-    *isError = true;
-    return NULL;
-  }
-
-  node_t *rhs = next_node_by_precedence(arena, lexer, stackSize, precedence, isError);
-
-  if (!rhs || *isError)
-    return NULL;
-
-  return node_binop(arena, opTok->cursor, opType, lhs, rhs);
+  return lhs;
 }
 
 static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1354,10 +1329,7 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
-    return NULL;
-
-  if (lex_at_end(lexer))
+  if (*isError || lex_at_end(lexer))
     return NULL;
 
   if (!lex_current_is_specific_paren(lexer, PT_OPAREN))
@@ -1387,7 +1359,7 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
   {
     *isError = true;
     --(*stackSize);
-    S_ERROR(lex_current_cursor(lexer), "Expected a valid expression!");
+    S_ERROR(lex_current_cursor(lexer), "Expected an expression!");
     return NULL;
   }
   --(*stackSize);
@@ -1412,10 +1384,7 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
-    return NULL;
-
-  if (lex_at_end(lexer))
+  if (*isError || lex_at_end(lexer))
     return NULL;
 
   if (lex_current_not(lexer, TT_SYMBOL))
@@ -1529,11 +1498,10 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
+  if (*isError || lex_at_end(lexer))
     return NULL;
 
-  if (lex_at_end(lexer))
-    return NULL;
+  assert(lex_at_start_of_line(lexer));
 
   size_t stackSize = 0;
   node_t *root = try_parse_binop(arena, lexer, &stackSize, BP_LINE, isError);
@@ -1542,9 +1510,13 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   if (*isError)
     return NULL;
 
+  if (!root)
+    G_ERROR("Parsing failed!");
+
   return root;
 }
 
+// Example input: "= 10 * 5 + PI"
 node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *isError)
 {
   ASSERT_NULL(arena);
@@ -1552,11 +1524,8 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
-    return false;
-
-  if (lex_at_end(lexer))
-    return false;
+  if (*isError || lex_at_end(lexer))
+    return NULL;
 
   assert(lex_at_start_of_line(lexer));
 
@@ -1564,22 +1533,27 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   {
     S_ERROR(lex_current_cursor(lexer), "First token must be an equals sign!");
     *isError = true;
-    return false;
+    return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
     S_ERROR(lex_current_cursor(lexer), "Expected an expression after the equals sign!");
     *isError = true;
-    return false;
+    return NULL;
   }
 
   lex_seek(lexer);
 
-  node_t *root = try_parse_expression_without_equals(arena, lexer, isError);
+  size_t stackSize = 0;
+  node_t *root = try_parse_binop(arena, lexer, &stackSize, BP_LINE, isError);
+  assert(stackSize == 0);
 
   if (*isError)
     return NULL;
+
+  if (!root)
+    G_ERROR("Parsing failed!");
 
   return root;
 }
@@ -1617,10 +1591,7 @@ bool try_parse_expression(node_expressions_list_t *exprs, arena_t *arena, lexer_
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError)
-    return false;
-
-  if (lex_at_end(lexer))
+  if (*isError || lex_at_end(lexer))
     return false;
 
   node_t *root = NULL;
@@ -2331,7 +2302,7 @@ void parser_eval(arena_t *arena, parser_t *parser)
   ASSERT_NULL(arena);
   ASSERT_NULL(parser);
 
-  if (parser->exprs.count == 0)
+  if (!parser_contains_expressions(parser))
   {
     printf("No expressions found to evaluate.\n");
     return;
@@ -2671,16 +2642,18 @@ typedef struct
   node_t *expressionTree;
 } node_test_t;
 
-static bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast_eval_res_t *evalResult, bool freeArena)
+static bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast_eval_res_t *evalResult)
 {
+  ASSERT_NULL(arena);
+  ASSERT_NULL(test);
+  ASSERT_NULL(name);
+  ASSERT_NULL(evalResult);
+
   if (test->shouldFail)
   {
     if (!evalResult->isError)
     {
       G_ERROR("Evaluation should have failed but did not!");
-
-      if (freeArena)
-        arena_free(arena);
 
       return false;
     }
@@ -2689,9 +2662,6 @@ static bool handle_test_result(arena_t *arena, node_test_t *test, const char *na
   }
   else
   {
-    if (freeArena)
-      arena_free(arena);
-
     if (evalResult->isError)
       return false;
 
@@ -2704,11 +2674,11 @@ static bool handle_test_result(arena_t *arena, node_test_t *test, const char *na
     }
   }
 
-  printf("PASSED!\n");
+  printf("\033[32mPASSED\033[0m\n");
   return true;
 }
 
-bool execute_test(arena_t *arena, node_variable_stack_t *vs, node_test_t *test, bool freeArena, bool verbose, bool indented)
+bool execute_test(arena_t *arena, node_variable_stack_t *vs, node_test_t *test, bool verbose, bool indented)
 {
   printf("\n");
 
@@ -2719,38 +2689,29 @@ bool execute_test(arena_t *arena, node_variable_stack_t *vs, node_test_t *test, 
     printf("\n");
   }
 
-  tokenizer_t tokenizer = tokenizer_execute_cstr(arena, test->input);
-  if (tokenizer.isError)
-  {
-    if (freeArena)
-      arena_free(arena);
+  bool genIsError = false;
 
-    return false;
-  }
+  tokenizer_t tokenizer = tokenizer_execute_cstr(arena, test->input);
+  if (!tokenizer_is_valid(&tokenizer))
+    genIsError = true;
 
   lexer_t lexer = lexer_execute(arena, &tokenizer);
-  if (lexer.isError)
-  {
-    if (freeArena)
-      arena_free(arena);
+  if (!lex_is_valid(&lexer))
+    genIsError = true;
 
-    return false;
-  }
-
-  bool isError = false;
-  node_t *generatedTree = try_parse_expression_without_equals(arena, &lexer, &isError);
-  if (!generatedTree || isError)
-  {
-    if (freeArena)
-      arena_free(arena);
-
-    return false;
-  }
+  node_t *generatedTree = NULL;
+  if (!genIsError)
+    generatedTree = try_parse_expression_without_equals(arena, &lexer, &genIsError);
+  if (genIsError || !generatedTree)
+    genIsError = true;
 
   if (verbose)
   {
     printf("Generated tree:\n\n");
-    print_node(arena, vs, generatedTree, indented);
+    if (!genIsError)
+      print_node(arena, vs, generatedTree, indented);
+    else
+      fprintf(stderr, "\033[31mERROR: Parsing failed!\033[0m\n");
     printf("\n");
   }
 
@@ -2760,12 +2721,39 @@ bool execute_test(arena_t *arena, node_variable_stack_t *vs, node_test_t *test, 
     printf("Expected        = " DOUBLE_PRINT_FORMAT "\n", test->expectedResult);
 
   ast_eval_res_t evalResultGivenTree = ast_eval(arena, vs, test->expressionTree);
-  ast_eval_res_t evalResultGeneratedTree = ast_eval(arena, vs, generatedTree);
+  bool res1 = handle_test_result(arena, test, "Given-Tree     ", &evalResultGivenTree);
 
-  bool res1 = handle_test_result(arena, test, "Given-Tree      ", &evalResultGivenTree, freeArena);
-  bool res2 = handle_test_result(arena, test, "Generated-Tree  ", &evalResultGeneratedTree, freeArena);
+  bool res2 = false;
+  if (!genIsError)
+  {
+    ast_eval_res_t evalResultGeneratedTree = ast_eval(arena, vs, generatedTree);
+    res2 = handle_test_result(arena, test, "Generated-Tree ", &evalResultGeneratedTree);
+  }
+  else
+    fprintf(stderr, "Generated-Tree  = \033[31mERROR\033[0m\n");
 
   return res1 && res2;
+}
+
+bool execute_tests(arena_t *arena, node_variable_stack_t *vs, node_test_t *tests, size_t totalTests, bool verbose)
+{
+  printf("Executing all tests:\n\n");
+
+  size_t failedTests = 0;
+
+  for (size_t i = 0; i < totalTests; ++i)
+  {
+    printf("\033[30mTest %zu:\033[0m\n", i + 1);
+    if (!execute_test(arena, vs, &tests[i], verbose, true))
+      ++failedTests;
+    printf("\n");
+  }
+
+  printf("Tests executed: %zu\n", totalTests);
+  printf("Successful tests: %zu\n", totalTests - failedTests);
+  printf("Failed tests: %zu\n", failedTests);
+
+  return failedTests == 0;
 }
 
 #endif // _PARSER_H_

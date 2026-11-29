@@ -9,7 +9,7 @@ SRC_DIR := src
 OBJ_DIR	:= obj
 BIN_DIR	:= bin
 
-TEST_INPUT := "=  100.53 + sqrt(3.5 - EN) + cos(44.23 *   6.4 ^ 2) /   8.3 + ln(10) - PI + ln(5 ^ EC)"
+TEST_INPUT := " 100.53 + sqrt(3.5 - EN) + cos(44.23 *   6.4 ^ 2) /   8.3 + ln(10) - PI + ln(5 ^ EC)"
 TEST_FILE_INPUT := "./examples/basic01/input.eval"
 
 EXE := $(BIN_DIR)/$(TARGET)
@@ -79,8 +79,11 @@ clean:
 	@$(RM) -rv $(BIN_DIR) $(OBJ_DIR)
 
 run: $(EXE)
+	./$(EXE) input -i $(TEST_INPUT)
+
+runv: $(EXE)
 	./$(EXE) input -v -i $(TEST_INPUT)
 
-.PHONY: all check1 check2 check3 check4 check5 check6 check7 check8 check9 test1 test2 cli clean remake remakeDebug remakeRelease debug release run
+.PHONY: all check1 check2 check3 check4 check5 check6 check7 check8 check9 test1 test2 cli clean remake remakeDebug remakeRelease debug release run runv
 
 -include $(OBJ:.o=.d)

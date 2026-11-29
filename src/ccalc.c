@@ -196,7 +196,7 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
   ASSERT_NULL(vs);
 
   tokenizer_t tokenizer = tokenizer_execute_ss(arena, input);
-  if (tokenizer.isError)
+  if (!tokenizer_is_valid(&tokenizer))
   {
     fprintf(stderr, "ERROR: Tokenization failed!\n");
     return;
@@ -208,7 +208,7 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
   }
 
   lexer_t lexer = lexer_execute(arena, &tokenizer);
-  if (lexer.isError)
+  if (!lex_is_valid(&lexer))
   {
     fprintf(stderr, "ERROR: Lexing failed!\n");
     return;
@@ -235,7 +235,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
   ASSERT_NULL(vs);
 
   tokenizer_t tokenizer = tokenizer_execute_ss(arena, input);
-  if (tokenizer.isError)
+  if (!tokenizer_is_valid(&tokenizer))
   {
     fprintf(stderr, "ERROR: Tokenization failed!\n");
     arena_free(arena);
@@ -249,7 +249,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
   }
 
   lexer_t lexer = lexer_execute(arena, &tokenizer);
-  if (lexer.isError)
+  if (!lex_is_valid(&lexer))
   {
     fprintf(stderr, "ERROR: Lexing failed!\n");
     arena_free(arena);
@@ -262,7 +262,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
     printf("\n");
   }
 
-  parser_t parser = parser_execute_ex(arena, &lexer, vs, true);
+  parser_t parser = parser_execute_ex(arena, &lexer, vs, false);
 
   if (verbose)
   {
@@ -634,9 +634,7 @@ static bool test_run(command_t *self, const char *programName, int argc, char **
   flag_c_free(c);
 
   arena_t arena = {0};
-  // The variable stack.
   node_variable_stack_t varStack = {0};
-  bool freeAfterEachTest = false;
 
   node_func_args_t test2ArgsList1 = {0};
   node_t *test2ArgsList1Item1 = node_constant(&arena, 0, node_constant_value(10));
@@ -840,30 +838,32 @@ static bool test_run(command_t *self, const char *programName, int argc, char **
                                                   node_constant(&arena, 5, node_constant_value(5)),
                                                   node_constant(&arena, 9, node_constant_value(2)))),
       },
+      // Test 13
+      {
+          .input = "3 + 4 * 2 / (1 - 5) ^ 2 ^ 3",
+          .expectedResult = 3.00195,
+          .expressionTree = node_binop(&arena, 0, OP_ADD,
+                                       node_constant(&arena, 0, node_constant_value(3)),
+                                       node_binop(&arena, 0, OP_MUL,
+                                                  node_constant(&arena, 0, node_constant_value(4)),
+                                                  node_binop(&arena, 0, OP_DIV,
+                                                             node_constant(&arena, 0, node_constant_value(2)),
+                                                             node_binop(&arena, 0, OP_POW,
+                                                                        node_binop(&arena, 0, OP_POW,
+                                                                                   node_paren(&arena, 0,
+                                                                                              node_binop(&arena, 7, OP_SUB,
+                                                                                                         node_constant(&arena, 0, node_constant_value(1)),
+                                                                                                         node_constant(&arena, 0, node_constant_value(5)))),
+                                                                                   node_constant(&arena, 0, node_constant_value(2))),
+                                                                        node_constant(&arena, 0, node_constant_value(3)))))),
+      },
   };
 
-  printf("Executing all tests:\n\n");
+  bool testsResult = execute_tests(&arena, &varStack, tests, ARRAY_LEN(tests), verbose);
 
-  const size_t totalTests = ARRAY_LEN(tests);
-  size_t failedTests = 0;
+  arena_free(&arena);
 
-  for (size_t i = 0; i < totalTests; ++i)
-  {
-    printf("Test %zu:\n", i + 1);
-    if (!execute_test(&arena, &varStack, &tests[i], freeAfterEachTest, verbose, true))
-      ++failedTests;
-    printf("\n");
-  }
-
-  // Final cleanup
-  if (!freeAfterEachTest)
-    arena_free(&arena);
-
-  printf("Tests executed: %zu\n", totalTests);
-  printf("Successful tests: %zu\n", totalTests - failedTests);
-  printf("Failed tests: %zu\n", failedTests);
-
-  return failedTests == 0;
+  return testsResult;
 }
 
 static bool system_test_run(command_t *self, const char *programName, int argc, char **argv)
@@ -1082,14 +1082,14 @@ static bool cli_run(command_t *self, const char *programName, int argc, char **a
     }
 
     tokenizer_t tokenizer = tokenizer_execute_cstr(&arena, currentLine);
-    if (tokenizer.isError)
+    if (!tokenizer_is_valid(&tokenizer))
     {
       fprintf(stderr, "ERROR: Tokenization failed!\n");
       continue;
     }
 
     lexer_t lexer = lexer_execute(&arena, &tokenizer);
-    if (lexer.isError)
+    if (!lex_is_valid(&lexer))
     {
       fprintf(stderr, "ERROR: Lexing failed!\n");
       continue;
