@@ -175,28 +175,35 @@ static inline node_const_t node_constant_variable(string_slice_t val)
 
 typedef enum
 {
-  NPT_PLUS,
-  NPT_MINUS,
+  NU_PLUS,
+  NU_MINUS,
 
-  NPT_COUNT,
-} e_node_prefix_type;
+  NU_COUNT,
+} e_node_unary_type;
 
-static_assert(NPT_COUNT == 2, "Amount of node-prefix-types have changed!");
+static_assert(NU_COUNT == 2, "Amount of node-unary-types have changed!");
 
-const char *nodePrefixTypeNames[NPT_COUNT] = {
-    [NPT_PLUS] = "Plus",
-    [NPT_MINUS] = "Minus",
+const char *nodeUnaryTypeNames[NU_COUNT] = {
+    [NU_PLUS] = "Plus",
+    [NU_MINUS] = "Minus",
 };
 
 typedef struct
 {
-  e_node_prefix_type type;
+  e_node_unary_type type;
   node_t *child;
-} node_prefix_t;
+} node_unary_t;
+
+typedef struct
+{
+  string_view_t input;
+  node_t *child;
+} node_expression_header_t;
 
 typedef union
 {
-  node_prefix_t prefix;
+  node_expression_header_t exprHeader;
+  node_unary_t unary;
   node_const_t constant;
   node_binop_t binop;
   node_func_t func;
@@ -205,7 +212,8 @@ typedef union
 
 typedef enum
 {
-  NT_PREFIX_EXPRESSION,
+  NT_EXPR_HEADER,
+  NT_UNARY,
   NT_CONSTANT,
   NT_BINOP,
   NT_FUNCTION,
@@ -214,14 +222,15 @@ typedef enum
   NT_COUNT
 } e_node_type;
 
-static_assert(NT_COUNT == 5, "Amount of node-types have changed");
+static_assert(NT_COUNT == 6, "Amount of node-types have changed");
 
 const char *nodeTypeNames[NT_COUNT] = {
-    [NT_PREFIX_EXPRESSION] = "prefix",
+    [NT_EXPR_HEADER] = "header",
+    [NT_UNARY] = "unary",
     [NT_CONSTANT] = "constant",
     [NT_BINOP] = "operator",
     [NT_FUNCTION] = "function",
-    [NT_PAREN] = "parenthesis",
+    [NT_PAREN] = "paren",
 };
 
 struct node
@@ -243,11 +252,22 @@ static node_t *base_node(arena_t *arena, size_t cursor, e_node_type type)
   return newNode;
 }
 
-node_t *node_prefix_expression(arena_t *arena, size_t cursor, e_node_prefix_type type, node_t *child)
+node_t *node_expr_header(arena_t *arena, size_t cursor, string_view_t input, node_t *child)
 {
   ASSERT_NULL(arena);
-  node_t *node = base_node(arena, cursor, NT_PREFIX_EXPRESSION);
-  node->as.prefix = (node_prefix_t){
+  node_t *node = base_node(arena, cursor, NT_EXPR_HEADER);
+  node->as.exprHeader = (node_expression_header_t){
+      .input = input,
+      .child = child,
+  };
+  return node;
+}
+
+node_t *node_unary(arena_t *arena, size_t cursor, e_node_unary_type type, node_t *child)
+{
+  ASSERT_NULL(arena);
+  node_t *node = base_node(arena, cursor, NT_UNARY);
+  node->as.unary = (node_unary_t){
       .type = type,
       .child = child,
   };
@@ -755,7 +775,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, bool indented);
 
 static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
-static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
+static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
@@ -1107,8 +1127,7 @@ void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, 
 
     assert(callStack.count == 0);
 
-    if (indented && i < vs->count - 1)
-      printf("\n");
+    printf("\n");
   }
 }
 
@@ -1155,7 +1174,7 @@ static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   return node_constant(arena, token->cursor, constant);
 }
 
-static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
@@ -1170,25 +1189,25 @@ static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t
     return NULL;
 
   token_t *token = lex_current(lexer);
-  e_node_prefix_type type = NPT_PLUS;
+  e_node_unary_type type = NU_PLUS;
 
   if (lex_current_is_specific_operator(lexer, OP_ADD))
-    type = NPT_PLUS;
+    type = NU_PLUS;
   else if (lex_current_is_specific_operator(lexer, OP_SUB))
-    type = NPT_MINUS;
+    type = NU_MINUS;
   else
   {
     if (token->as.op >= OP_COUNT)
       UNREACHABLE("Invalid operator-type!");
 
-    S_ERROR_EX(lex_current_cursor(lexer), "'%c' is an invalid prefix operator!", operatorTypeIdentifiers[token->as.op]);
+    S_ERROR_EX(lex_current_cursor(lexer), "'%c' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
     *isError = true;
     return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected an expression after a prefix operator!");
+    S_ERROR(lex_current_cursor(lexer), "Expected an expression after a unary operator!");
     *isError = true;
     return NULL;
   }
@@ -1197,7 +1216,7 @@ static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t
 
   if (!lex_at_end(lexer) && lex_current_is(lexer, TT_OPERATOR))
   {
-    S_ERROR(lex_current_cursor(lexer), "Nested prefix operators are not allowed!");
+    S_ERROR(lex_current_cursor(lexer), "Nested unary operators are not allowed!");
     *isError = true;
     return NULL;
   }
@@ -1207,7 +1226,7 @@ static node_t *try_parse_unary_expression(arena_t *arena, lexer_t *lexer, size_t
   if (!child || *isError)
     return NULL;
 
-  return node_prefix_expression(arena, token->cursor, type, child);
+  return node_unary(arena, token->cursor, type, child);
 }
 
 static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1234,7 +1253,7 @@ static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSi
     return NULL;
 
   if (!node)
-    node = try_parse_unary_expression(arena, lexer, stackSize, isError);
+    node = try_parse_unary(arena, lexer, stackSize, isError);
   if (!node && *isError)
     return NULL;
 
@@ -1540,7 +1559,7 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
     return NULL;
   }
 
-  lex_seek(lexer);
+  token_t *headerStartTok = lex_seek(lexer);
 
   size_t stackSize = 0;
   node_t *root = try_parse_binop(arena, lexer, &stackSize, BP_LINE, isError);
@@ -1551,6 +1570,14 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
 
   if (!root)
     G_ERROR("Parsing failed!");
+
+  token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
+
+  if (root)
+  {
+    string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->cursor + headerEndTok->in.length - headerStartTok->cursor);
+    root = node_expr_header(arena, headerStartTok->cursor, input, root);
+  }
 
   return root;
 }
@@ -2124,6 +2151,15 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
 
   switch (expr->type)
   {
+  case NT_EXPR_HEADER:
+  {
+    node_expression_header_t *header = &expr->as.exprHeader;
+    node_t *child = ast_eval_ex(arena, vs, header->child, callStack);
+    if (!child)
+      return NULL;
+    return node_constant(arena, expr->cursor, child->as.constant);
+  }
+  break;
   case NT_CONSTANT:
   {
     // Will evaluate down to a constant value type.
@@ -2132,17 +2168,17 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       return NULL;
     return node_constant(arena, expr->cursor, node_constant_value(value));
   }
-  case NT_PREFIX_EXPRESSION:
+  case NT_UNARY:
   {
-    node_prefix_t *prefix = &expr->as.prefix;
+    node_unary_t *unary = &expr->as.unary;
 
-    if (prefix->child && prefix->child->type == NT_PREFIX_EXPRESSION)
+    if (unary->child && unary->child->type == NT_UNARY)
     {
-      E_ERROR(prefix->child->cursor, "Nested prefix operator found!");
+      E_ERROR(unary->child->cursor, "Nested unary operator found!");
       return NULL;
     }
 
-    node_t *child = ast_eval_ex(arena, vs, prefix->child, callStack);
+    node_t *child = ast_eval_ex(arena, vs, unary->child, callStack);
     if (!child)
       return NULL;
 
@@ -2150,21 +2186,21 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
     if (isError)
       return NULL;
 
-    switch (prefix->type)
+    switch (unary->type)
     {
-    case NPT_PLUS:
+    case NU_PLUS:
     {
       value = 0 + value;
     }
     break;
-    case NPT_MINUS:
+    case NU_MINUS:
     {
       value = 0 - value;
     }
     break;
-    case NPT_COUNT:
+    case NU_COUNT:
     default:
-      UNREACHABLE("Invalid node-prefix-type!");
+      UNREACHABLE("Invalid node-unary-type!");
     }
 
     return node_constant(arena, expr->cursor, node_constant_value(value));
@@ -2291,7 +2327,7 @@ void node_print_result(arena_t *arena, node_variable_stack_t *vs, node_t *node)
   if (evalRes.isError)
     printf(">>> \033[31mERROR\033[0m\n");
   else
-    printf(">>> " DOUBLE_PRINT_FORMAT "\n", evalRes.value);
+    printf(">>> \033[32m" DOUBLE_PRINT_FORMAT "\033[0m\n", evalRes.value);
 }
 
 void parser_eval(arena_t *arena, parser_t *parser)
@@ -2309,13 +2345,31 @@ void parser_eval(arena_t *arena, parser_t *parser)
 
   for (size_t i = 0; i < parser->exprs.count; ++i)
   {
-    ast_eval_res_t evalRes = ast_eval(arena, &parser->vs, node_exprs_at(&parser->exprs, i));
+    node_t *current = node_exprs_at(&parser->exprs, i);
 
-    if (evalRes.isError)
-      printf("\033[30mEXPR-%zu\033[0m >>> \033[31mERROR\033[0m\n", i + 1);
-    else
-      printf("\033[30mEXPR-%zu\033[0m >>> " DOUBLE_PRINT_FORMAT "\n", i + 1, evalRes.value);
+    printf("\033[30mEXPR-%zu\033[0m ", i + 1);
+
+    if (current->type == NT_EXPR_HEADER)
+    {
+      node_expression_header_t *header = &current->as.exprHeader;
+      printf("-> " SV_FMT "\n", SV_ARG(&header->input));
+    }
+
+    node_print_result(arena, &parser->vs, current);
   }
+}
+
+static bool node_is_const(node_variable_stack_t *vs, node_t *node, vs_call_stack_t *callStack)
+{
+  bool isArgTypeConst = node->type == NT_CONSTANT && node->as.constant.type != CN_VARIABLE;
+  bool isVariable = node->type == NT_CONSTANT && node->as.constant.type == CN_VARIABLE;
+  if (isVariable)
+  {
+    node_variable_t *variable = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack);
+    isVariable &= variable != NULL;
+  }
+  isArgTypeConst |= isVariable;
+  return isArgTypeConst;
 }
 
 static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *node, bool indented, size_t depth, vs_call_stack_t *callStack)
@@ -2327,37 +2381,63 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
 
   switch (node->type)
   {
-  case NT_PREFIX_EXPRESSION:
+  case NT_EXPR_HEADER:
   {
-    node_prefix_t *prefixNode = &node->as.prefix;
-    node_t *child = prefixNode->child;
+    // TODO: Maybe print internal infos too.
+
+    node_expression_header_t *headerNode = &node->as.exprHeader;
+    node_t *child = headerNode->child;
 
     _PRINT_DEPTH_SPACES(indented, depth);
 
-    switch (prefixNode->type)
+    printf("%s(", nodeTypeNames[node->type]);
+
+    bool isChildConst = node_is_const(vs, child, callStack);
+
+    if (indented && !isChildConst)
+      printf("\n");
+
+    print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
+
+    if (indented && !isChildConst)
+      printf("\n");
+
+    _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
+
+    printf(")");
+  }
+  break;
+  case NT_UNARY:
+  {
+    node_unary_t *unaryNode = &node->as.unary;
+    node_t *child = unaryNode->child;
+
+    _PRINT_DEPTH_SPACES(indented, depth);
+
+    switch (unaryNode->type)
     {
-    case NPT_PLUS:
-      printf("prefix_plus(");
+    case NU_PLUS:
+      printf("%s_plus(", nodeTypeNames[node->type]);
       break;
-    case NPT_MINUS:
-      printf("prefix_minus(");
+    case NU_MINUS:
+      printf("%s_minus(", nodeTypeNames[node->type]);
       break;
-    case NPT_COUNT:
+    case NU_COUNT:
     default:
       UNREACHABLE("Invalid node-prefix-type!");
     }
 
-    bool isArgTypeConst = child->type == NT_CONSTANT && child->as.constant.type != CN_VARIABLE;
+    bool isChildConst = node_is_const(vs, child, callStack);
 
-    if (indented && !isArgTypeConst)
+    if (indented && !isChildConst)
       printf("\n");
 
-    print_node_ex(arena, vs, child, indented, !isArgTypeConst ? depth + 1 : 0, callStack);
+    print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
 
-    if (indented && !isArgTypeConst)
+    if (indented && !isChildConst)
       printf("\n");
 
-    _PRINT_DEPTH_SPACES(indented, !isArgTypeConst ? depth : 0);
+    _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
 
     printf(")");
   }
@@ -2495,21 +2575,14 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
 
     node_func_args_t *args = &funcNode->args;
 
-    if (args->count <= 0)
+    if (args->count == 0)
       UNREACHABLE("No arguments found in function node!");
 
     if (args->count == 1)
     {
       node_t *arg = args->items[0];
 
-      bool isArgTypeConst = arg->type == NT_CONSTANT && arg->as.constant.type != CN_VARIABLE;
-      bool isVariable = arg->type == NT_CONSTANT && arg->as.constant.type == CN_VARIABLE;
-      if (isVariable)
-      {
-        node_variable_t *variable = vs_find_variable_func_arg(vs, &arg->as.constant.as.variableName, callStack);
-        isVariable &= variable != NULL;
-      }
-      isArgTypeConst |= isVariable;
+      bool isArgTypeConst = node_is_const(vs, arg, callStack);
 
       if (indented && !isArgTypeConst)
         printf("\n");
@@ -2557,19 +2630,19 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
 
     _PRINT_DEPTH_SPACES(indented, depth);
 
-    printf("paren(");
+    printf("%s(", nodeTypeNames[node->type]);
 
-    bool isArgTypeConst = child->type == NT_CONSTANT && child->as.constant.type != CN_VARIABLE;
+    bool isChildConst = node_is_const(vs, child, callStack);
 
-    if (indented && !isArgTypeConst)
+    if (indented && !isChildConst)
       printf("\n");
 
-    print_node_ex(arena, vs, child, indented, !isArgTypeConst ? depth + 1 : 0, callStack);
+    print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
 
-    if (indented && !isArgTypeConst)
+    if (indented && !isChildConst)
       printf("\n");
 
-    _PRINT_DEPTH_SPACES(indented, !isArgTypeConst ? depth : 0);
+    _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
 
     printf(")");
   }
@@ -2629,13 +2702,11 @@ void print_parser(arena_t *arena, parser_t *parser, bool indented, bool showVari
     print_node_ex(arena, &parser->vs, node_exprs_at(&parser->exprs, i), indented, 1, &callStack);
     printf("\n");
 
+    assert(callStack.count == 0);
+
     if (indented && i < parser->exprs.count - 1)
       printf("\n");
-
-    assert(callStack.count == 0);
   }
-
-  printf("\n");
 }
 
 typedef struct

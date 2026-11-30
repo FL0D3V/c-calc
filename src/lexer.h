@@ -865,6 +865,7 @@ typedef struct
   e_token_type type;
   size_t cursor;
   u_token_as as;
+  string_view_t in;
 } token_t;
 
 typedef struct
@@ -878,20 +879,20 @@ typedef struct
 
 typedef bool (*lex_comparator_func)(lexer_t *lexer, token_t *current, size_t pos);
 
-#define add_number_token(a, lexer, num, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_NUMBER, .as.number = (num), .cursor = (curr)}))
-#define add_operator_token(a, lexer, ot, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_OPERATOR, .as.op = (ot), .cursor = (curr)}))
-#define add_paren_token(a, lexer, pt, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_PAREN, .as.paren = (pt), .cursor = (curr)}))
-#define add_literal_token(a, lexer, clt, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_LITERAL, .as.literal = (clt), .cursor = (curr)}))
-#define add_symbol_token(a, lexer, sym, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_SYMBOL, .as.symbol = (sym), .cursor = (curr)}))
-#define add_eol_token(a, lexer, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_EOL, .cursor = (curr)}))
-#define add_eof_token(a, lexer, curr) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_EOF, .cursor = (curr)}))
+#define add_number_token(a, lexer, num, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_NUMBER, .as.number = (num), .cursor = (curr), .in = (inp)}))
+#define add_operator_token(a, lexer, ot, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_OPERATOR, .as.op = (ot), .cursor = (curr), .in = (inp)}))
+#define add_paren_token(a, lexer, pt, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_PAREN, .as.paren = (pt), .cursor = (curr), .in = (inp)}))
+#define add_literal_token(a, lexer, clt, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_LITERAL, .as.literal = (clt), .cursor = (curr), .in = (inp)}))
+#define add_symbol_token(a, lexer, sym, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_SYMBOL, .as.symbol = (sym), .cursor = (curr), .in = (inp)}))
+#define add_eol_token(a, lexer, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_EOL, .cursor = (curr), .in = (inp)}))
+#define add_eof_token(a, lexer, curr, inp) \
+  arena_da_append((a), (lexer), ((token_t){.type = TT_EOF, .cursor = (curr), .in = (inp)}))
 
 #define tok_is(tok, t) ((tok)->type == (t))
 #define tok_not(tok, t) ((tok)->type != (t))
@@ -1224,7 +1225,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     {
       // Filter escessive new-lines out.
       if (lastToken && in_tok_not(lastToken, IT_NEW_LINE))
-        add_eol_token(arena, &lexer, currentToken->cursor);
+        add_eol_token(arena, &lexer, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
     }
     break;
     case IT_COMMENT:
@@ -1240,7 +1241,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (op == OP_INVALID)
           UNREACHABLE("Invalid operator-type!");
 
-        add_operator_token(arena, &lexer, op, currentToken->cursor);
+        add_operator_token(arena, &lexer, op, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
       }
       else if (ss_is_paren(&currentToken->value))
       {
@@ -1248,7 +1249,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (pt == PT_INVALID)
           UNREACHABLE("Invalid paren-type!");
 
-        add_paren_token(arena, &lexer, pt, currentToken->cursor);
+        add_paren_token(arena, &lexer, pt, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
       }
       else if (ss_is_common_literal(&currentToken->value))
       {
@@ -1256,7 +1257,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (clt == CLT_INVALID)
           UNREACHABLE("Invalid common-literal-type!");
 
-        add_literal_token(arena, &lexer, clt, currentToken->cursor);
+        add_literal_token(arena, &lexer, clt, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
       }
       else
         UNREACHABLE("Invalid literal value!");
@@ -1264,20 +1265,20 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     break;
     case IT_ID:
     {
-      number_res_t numRes = cstr_to_number_ex(currentToken->value.src, currentToken->value.len, false);
+      number_res_t numRes = cstr_to_number_ex(ss_get_current_ptr(&currentToken->value), currentToken->value.len, false);
       size_t errCursor = currentToken->cursor + numRes.cursor;
       switch (numRes.errorCode)
       {
       case NCR_VALID:
       {
         // Number found.
-        add_number_token(arena, &lexer, numRes.result, currentToken->cursor);
+        add_number_token(arena, &lexer, numRes.result, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
       }
       break;
       case NCR_NOT_A_NUMBER:
       {
         // Just a symbol like variable-names, math-constants, function-names, ...
-        add_symbol_token(arena, &lexer, currentToken->value, currentToken->cursor);
+        add_symbol_token(arena, &lexer, currentToken->value, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
       }
       break;
       case NCR_NULL_OR_EMPTY:
@@ -1316,7 +1317,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
   if (!currentToken)
     endCursor = currentToken->cursor + 1;
 
-  add_eof_token(arena, &lexer, endCursor);
+  add_eof_token(arena, &lexer, endCursor, string_view_new(NULL, 0));
 
   return lexer;
 }

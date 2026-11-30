@@ -43,7 +43,7 @@ static bool test_run(command_t *self, const char *programName, int argc, char **
 static bool system_test_run(command_t *self, const char *programName, int argc, char **argv);
 static bool cli_run(command_t *self, const char *programName, int argc, char **argv);
 
-command_t commands[] = {
+static command_t commands[] = {
     {
         .name = "input",
         .signature = "[OPTIONS] [EXPRESSION...]",
@@ -134,7 +134,7 @@ void print_available_commands(FILE *sink, const char *programName, bool deprecat
     const command_t *current = &commands[i];
     if (current->deprecated)
       continue;
-    fprintf(sink, "    %-*s   %s\n", max_width, current->name, current->short_description);
+    fprintf(sink, "    \033[30m%-*s\033[0m   %s\n", max_width, current->name, current->short_description);
   }
   fprintf(sink, "\n");
 
@@ -147,7 +147,7 @@ void print_available_commands(FILE *sink, const char *programName, bool deprecat
       const command_t *current = &commands[i];
       if (!current->deprecated)
         continue;
-      fprintf(sink, "    %-*s - %s\n", max_width, current->name, current->short_description);
+      fprintf(sink, "    \033[30m%-*s\033[0m - %s\n", max_width, current->name, current->short_description);
       deprecatedCommands++;
     }
     if (deprecatedCommands == 0)
@@ -541,7 +541,7 @@ static bool help_run(command_t *self, const char *programName, int argc, char **
     // Prints program inforamtions.
     printf("Supported operators [USAGE, NAME]:\n");
     for (size_t i = 0; i < OP_COUNT; ++i)
-      printf("    '%-*c'   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
+      printf("    \033[30m%-*c\033[0m   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
     printf("\n");
 
     printf("Supported functions [USAGE(x), DESCRIPTION]:\n");
@@ -552,7 +552,7 @@ static bool help_run(command_t *self, const char *programName, int argc, char **
         max_width = width;
     }
     for (size_t i = 0; i < FT_COUNT; ++i)
-      printf("    %-*s   %s\n", max_width, functionTypeIdentifiers[i], functionTypeDescriptions[i]);
+      printf("    \033[30m%-*s\033[0m   %s\n", max_width, functionTypeIdentifiers[i], functionTypeDescriptions[i]);
     printf("\n");
 
     printf("Supported math-constants [USAGE, NAME]:\n");
@@ -564,7 +564,7 @@ static bool help_run(command_t *self, const char *programName, int argc, char **
         max_width = width;
     }
     for (size_t i = 0; i < MC_COUNT; ++i)
-      printf("    %-*s   %s\n", max_width, mathConstantTypeIdentifiers[i], mathConstantTypeNames[i]);
+      printf("    \033[30m%-*s\033[0m   %s\n", max_width, mathConstantTypeIdentifiers[i], mathConstantTypeNames[i]);
     printf("\n");
 
     print_global_program_config_help();
@@ -969,6 +969,48 @@ static bool system_test_run(command_t *self, const char *programName, int argc, 
   return true;
 }
 
+typedef struct
+{
+  const char *name;
+  const char *description;
+} cli_command_t;
+
+static cli_command_t cliCommands[] = {
+    {
+        .name = "exit",
+        .description = "Exits the program",
+    },
+    {
+        .name = "show",
+        .description = "Print all variables without values",
+    },
+    {
+        .name = "showex",
+        .description = "Print all variables with values",
+    },
+};
+
+static void print_cli_commands(FILE *sink)
+{
+  const size_t arrLen = ARRAY_LEN(cliCommands);
+
+  int max_width = 0;
+  for (size_t i = 0; i < arrLen; ++i)
+  {
+    int width = strlen(cliCommands[i].name);
+    if (width > max_width)
+      max_width = width;
+  }
+
+  fprintf(sink, "Commands:\n");
+  for (size_t i = 0; i < arrLen; ++i)
+  {
+    const cli_command_t *current = &cliCommands[i];
+    fprintf(sink, "    \033[30m%-*s\033[0m   %s\n", max_width, current->name, current->description);
+  }
+  fprintf(sink, "\n");
+}
+
 static bool cli_run(command_t *self, const char *programName, int argc, char **argv)
 {
   bool help = false;
@@ -1022,16 +1064,12 @@ static bool cli_run(command_t *self, const char *programName, int argc, char **a
 
   printf("CCALC - CLI MODE\n");
   printf("Enter expressions and store variables.\n");
-  printf("Commands:\n");
-  printf("exit   - Exits the program.\n");
-  printf("show   - Print all variables without values.\n");
-  printf("showex - Print all variables with values.\n");
+  print_cli_commands(stdout);
   printf("\n");
 
   arena_t arena = {0};
   node_variable_stack_t vs = {0};
 
-  // Check if the linker should loads all variables from a given linker file.
   if (*linkerFileName)
   {
     string_slice_t linkerInput = {0};
@@ -1050,7 +1088,7 @@ static bool cli_run(command_t *self, const char *programName, int argc, char **a
 
   while (true)
   {
-    printf("#> ");
+    printf("\033[30m#>\033[0m ");
 
     char *input = NULL;
     size_t size = 0;
@@ -1071,13 +1109,13 @@ static bool cli_run(command_t *self, const char *programName, int argc, char **a
 
     if (strncmp(currentLine, "showex", 6) == 0)
     {
-      print_variables(&arena, &vs, true, false);
+      print_variables(&arena, &vs, true, true);
       continue;
     }
 
     if (strncmp(currentLine, "show", 4) == 0)
     {
-      print_variables(&arena, &vs, false, false);
+      print_variables(&arena, &vs, false, true);
       continue;
     }
 

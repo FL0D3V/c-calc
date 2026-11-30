@@ -46,6 +46,10 @@ typedef struct
   size_t length;
 } string_view_t;
 
+#define SV_FMT "%.*s"
+#define SV_ARG(sv) (int)(sv)->length, (sv)->value
+
+string_view_t string_view_new(const char *value, size_t len);
 e_read_file_err_codes arena_read_file(arena_t *arena, const char *fileName, string_view_t *output);
 void print_read_file_error(const char *fileName, e_read_file_err_codes errorCode);
 
@@ -169,6 +173,14 @@ void arena_free(arena_t *arena)
 
   arena->begin = NULL;
   arena->end = NULL;
+}
+
+string_view_t string_view_new(const char *value, size_t len)
+{
+  return (string_view_t){
+      .value = value,
+      .length = len,
+  };
 }
 
 e_read_file_err_codes arena_read_file(arena_t *arena, const char *fileName, string_view_t *output)
