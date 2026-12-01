@@ -616,9 +616,18 @@ const char *inputTokenTypeNames[IT_COUNT] = {
 
 typedef struct
 {
+  size_t row;
+  size_t col;
+} line_pos_t;
+
+typedef struct
+{
   e_in_tok_type type;
   string_slice_t value;
   size_t cursor;
+
+  // TODO: Add a line position to the token. This will be used for error messages.
+  line_pos_t pos;
 } input_token_t;
 
 bool in_tok_is(input_token_t *token, e_in_tok_type type)

@@ -184,7 +184,8 @@ size_t ss_seek_spaces(string_slice_t *slice)
 
 // Used to filter out all spaces and extra new-lines.
 // This function will remove excessive new-lines and leave just the first.
-void ss_seek_extra_new_lines(string_slice_t *slice)
+// Returns the amount of new-lines that were seeked over.
+size_t ss_seek_extra_new_lines(string_slice_t *slice)
 {
   size_t newLineCount = 0;
   size_t lastNewLinePos = 0;
@@ -209,6 +210,8 @@ void ss_seek_extra_new_lines(string_slice_t *slice)
 
   if (newLineCount > 0 && startPos > 0)
     ss_pos_to(slice, lastNewLinePos);
+
+  return newLineCount;
 }
 
 bool ss_compare(string_slice_t *val1, string_slice_t *val2)
