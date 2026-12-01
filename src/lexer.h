@@ -1149,6 +1149,14 @@ size_t lex_current_cursor(lexer_t *lexer)
   return lex_current(lexer)->cursor;
 }
 
+size_t lex_last_cursor(lexer_t *lexer)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  size_t pos = lex_current_pos(lexer);
+  return pos == 0 ? 0 : lex_at(lexer, pos - 1)->cursor;
+}
+
 void lex_pos_to(lexer_t *lexer, size_t pos)
 {
   assert(lexer);

@@ -1473,7 +1473,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
     if (lex_at_end(lexer))
     {
-      S_ERROR(lex_current_cursor(lexer) - 1, "Expected an expression after an operator!");
+      S_ERROR(lex_last_cursor(lexer), "Expected an expression after the operator!");
       *isError = true;
       return NULL;
     }
@@ -2213,12 +2213,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    double res = 0;
-    if (value1 < value2)
-      res = value1;
-    else
-      res = value2;
-    return node_constant(arena, cursor, node_constant_value(res));
+    return node_constant(arena, cursor, node_constant_value(min(value1, value2)));
   }
   case FT_MAX:
   {
@@ -2239,12 +2234,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    double res = 0;
-    if (value1 > value2)
-      res = value1;
-    else
-      res = value2;
-    return node_constant(arena, cursor, node_constant_value(res));
+    return node_constant(arena, cursor, node_constant_value(max(value1, value2)));
   }
   case FT_COUNT:
   case FT_INVALID:

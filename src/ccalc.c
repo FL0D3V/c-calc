@@ -26,22 +26,25 @@
 
 typedef struct command command_t;
 
+typedef bool (*command_run_func)(const command_t *self, const char *programName, int argc, char **argv);
+
 struct command
 {
+  int test;
   const char *name;
   const char *short_description;
   const char *extra_description;
   const char *signature;
   bool deprecated;
-  bool (*run)(command_t *self, const char *programName, int argc, char **argv);
+  command_run_func run;
 };
 
-static bool math_run(command_t *self, const char *programName, int argc, char **argv);
-static bool help_run(command_t *self, const char *programName, int argc, char **argv);
-static bool version_run(command_t *self, const char *programName, int argc, char **argv);
-static bool test_run(command_t *self, const char *programName, int argc, char **argv);
-static bool system_test_run(command_t *self, const char *programName, int argc, char **argv);
-static bool cli_run(command_t *self, const char *programName, int argc, char **argv);
+static bool math_run(const command_t *self, const char *programName, int argc, char **argv);
+static bool cli_run(const command_t *self, const char *programName, int argc, char **argv);
+static bool help_run(const command_t *self, const char *programName, int argc, char **argv);
+static bool version_run(const command_t *self, const char *programName, int argc, char **argv);
+static bool test_run(const command_t *self, const char *programName, int argc, char **argv);
+static bool system_test_run(const command_t *self, const char *programName, int argc, char **argv);
 
 static command_t commands[] = {
     {
@@ -49,6 +52,13 @@ static command_t commands[] = {
         .signature = "[OPTIONS] [EXPRESSION...]",
         .short_description = "Execute the given expression with verbose logging and exit.",
         .run = math_run,
+    },
+    {
+        .name = "cli",
+        .signature = "[OPTIONS]",
+        .short_description =
+            "Enters into CLI mode where you can enter multiple lines one by one and each gets evalutated directly. Variables can also be created and directly used.",
+        .run = cli_run,
     },
     {
         .name = "help",
@@ -76,16 +86,9 @@ static command_t commands[] = {
             "Tests all systems.",
         .run = system_test_run,
     },
-    {
-        .name = "cli",
-        .signature = "[OPTIONS]",
-        .short_description =
-            "Enters into CLI mode where you can enter multiple lines one by one and each gets evalutated directly. Variables can also be created and directly used.",
-        .run = cli_run,
-    },
 };
 
-void print_command_usage(FILE *sink, command_t *command, const char *program_name, void *c)
+static void print_command_usage(FILE *sink, const command_t *command, const char *program_name, void *c)
 {
   fprintf(sink, "Usage:\n");
   fprintf(sink, "    %s %s", program_name, command->name);
@@ -116,17 +119,11 @@ void print_command_usage(FILE *sink, command_t *command, const char *program_nam
   }
 }
 
-void print_available_commands(FILE *sink, const char *programName, bool deprecated)
+static void print_available_commands(FILE *sink, const char *programName, bool deprecated)
 {
   const size_t arrLen = ARRAY_LEN(commands);
 
-  int max_width = 0;
-  for (size_t i = 0; i < arrLen; ++i)
-  {
-    int width = strlen(commands[i].name);
-    if (width > max_width)
-      max_width = width;
-  }
+  size_t maxWidth = max_cstr_len_from_arr_offset(commands, arrLen, sizeof(command_t), offsetof(command_t, name));
 
   fprintf(sink, "Available commands:\n");
   for (size_t i = 0; i < arrLen; ++i)
@@ -134,7 +131,7 @@ void print_available_commands(FILE *sink, const char *programName, bool deprecat
     const command_t *current = &commands[i];
     if (current->deprecated)
       continue;
-    fprintf(sink, "    \033[30m%-*s\033[0m   %s\n", max_width, current->name, current->short_description);
+    fprintf(sink, "    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, current->name, current->short_description);
   }
   fprintf(sink, "\n");
 
@@ -147,7 +144,7 @@ void print_available_commands(FILE *sink, const char *programName, bool deprecat
       const command_t *current = &commands[i];
       if (!current->deprecated)
         continue;
-      fprintf(sink, "    \033[30m%-*s\033[0m - %s\n", max_width, current->name, current->short_description);
+      fprintf(sink, "    \033[30m%-*s\033[0m - %s\n", (int)maxWidth, current->name, current->short_description);
       deprecatedCommands++;
     }
     if (deprecatedCommands == 0)
@@ -290,7 +287,7 @@ static bool load_file_into_string_slice(arena_t *arena, const char *fileName, st
   return true;
 }
 
-static bool math_run(command_t *self, const char *programName, int argc, char **argv)
+static bool math_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool verbose = false;
   bool help = false;
@@ -444,7 +441,185 @@ defer:
   return evalResult;
 }
 
-static bool version_run(command_t *self, const char *programName, int argc, char **argv)
+typedef struct
+{
+  const char *name;
+  const char *description;
+} cli_command_t;
+
+static cli_command_t cliCommands[] = {
+    {
+        .name = "exit",
+        .description = "Exits the program",
+    },
+    {
+        .name = "show",
+        .description = "Print all variables without values",
+    },
+    {
+        .name = "showex",
+        .description = "Print all variables with values",
+    },
+};
+
+static void print_available_cli_commands()
+{
+  const size_t arrLen = ARRAY_LEN(cliCommands);
+
+  size_t maxWidth = max_cstr_len_from_arr_offset(cliCommands, arrLen, sizeof(cli_command_t), offsetof(cli_command_t, name));
+
+  printf("Commands:\n");
+  for (size_t i = 0; i < arrLen; ++i)
+  {
+    const cli_command_t *current = &cliCommands[i];
+    printf("    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, current->name, current->description);
+  }
+}
+
+static bool cli_run(const command_t *self, const char *programName, int argc, char **argv)
+{
+  bool help = false;
+
+  void *c = flag_c_new(programName);
+  flag_c_bool_var(c, &help, "h", false, "Print this help message");
+  char **linkerFileName = flag_c_str(c, "l", NULL, "Used for linking to external variables");
+
+  if (!flag_c_parse(c, argc, argv))
+  {
+    print_command_usage(stderr, self, programName, c);
+    flag_c_print_error(c, stderr);
+
+    // Cleanup
+    flag_c_free(c);
+    return false;
+  }
+
+  argc = flag_c_rest_argc(c);
+  argv = flag_c_rest_argv(c);
+
+  // Used for printing a help menu.
+  if (help)
+  {
+    if (argc != 0)
+    {
+      print_command_usage(stderr, self, programName, c);
+      fprintf(stderr, "ERROR: Invalid arguments!\n");
+
+      // Cleanup
+      flag_c_free(c);
+      return false;
+    }
+
+    print_command_usage(stderr, self, programName, c);
+
+    // Cleanup
+    flag_c_free(c);
+    return true;
+  }
+
+  if (argc != 0)
+  {
+    print_command_usage(stderr, self, programName, c);
+    fprintf(stderr, "ERROR: Invalid arguments!\n");
+
+    // Cleanup
+    flag_c_free(c);
+    return false;
+  }
+
+  printf("CCALC - CLI MODE\n");
+  printf("Enter expressions and store variables.\n");
+  print_available_cli_commands(stdout);
+  printf("\n\n");
+
+  arena_t arena = {0};
+  node_variable_stack_t vs = {0};
+
+  if (*linkerFileName)
+  {
+    string_slice_t linkerInput = {0};
+
+    if (!load_file_into_string_slice(&arena, *linkerFileName, &linkerInput))
+      return_defer();
+
+    change_global_program_mode(GPM_LINKER_FILE);
+    load_linker_file(&arena, &linkerInput, &vs, false);
+
+    printf("LINKER(%s): File loaded!\n", *linkerFileName);
+    printf("\n");
+  }
+
+  change_global_program_mode(GPM_FULL_CLI);
+
+  while (true)
+  {
+    printf("\033[30m#>\033[0m ");
+
+    char *input = NULL;
+    size_t size = 0;
+    if (getline(&input, &size, stdin) == -1)
+    {
+      fprintf(stderr, "ERROR: Couldn't read the current line!\n");
+      free(input);
+      break;
+    }
+
+    // Line needs to be stored in memory for referencing because the program only uses views into that string.
+    const char *currentLine = arena_strdup(&arena, input);
+
+    free(input);
+
+    if (strncmp(currentLine, "exit", 4) == 0)
+      break;
+
+    if (strncmp(currentLine, "showex", 6) == 0)
+    {
+      print_variables(&arena, &vs, true, true, false);
+      continue;
+    }
+
+    if (strncmp(currentLine, "show", 4) == 0)
+    {
+      print_variables(&arena, &vs, false, true, false);
+      continue;
+    }
+
+    tokenizer_t tokenizer = tokenizer_execute_cstr(&arena, currentLine);
+    if (!tokenizer_is_valid(&tokenizer))
+    {
+      fprintf(stderr, "ERROR: Tokenization failed!\n");
+      continue;
+    }
+
+    lexer_t lexer = lexer_execute(&arena, &tokenizer);
+    if (!lex_is_valid(&lexer))
+    {
+      fprintf(stderr, "ERROR: Lexing failed!\n");
+      continue;
+    }
+
+    size_t oldVarCount = vs.count;
+    parser_t parser = parser_execute_ex(&arena, &lexer, &vs, false);
+
+    if (parser_contains_variables(&parser) && oldVarCount != vs.count)
+    {
+      printf("New variable stored!\n");
+      continue;
+    }
+
+    if (parser_contains_expressions(&parser))
+      node_print_result(&arena, &vs, *parser.exprs.items);
+  }
+
+  printf("Stopping program.\n");
+
+defer:
+  arena_free(&arena);
+  flag_c_free(c);
+  return true;
+}
+
+static bool version_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool help = false;
 
@@ -495,7 +670,71 @@ static bool version_run(command_t *self, const char *programName, int argc, char
   return true;
 }
 
-static bool help_run(command_t *self, const char *programName, int argc, char **argv)
+static void print_available_operators()
+{
+  printf("Supported operators [USAGE, NAME]:\n");
+  for (size_t i = 0; i < OP_COUNT; ++i)
+    printf("    \033[30m%-*c\033[0m   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
+}
+
+static void print_available_function()
+{
+  size_t maxWidth = max_cstr_len_from_arr(functionTypeIdentifiers, FT_COUNT);
+
+  printf("Supported functions [USAGE(x), DESCRIPTION]:\n");
+  for (size_t i = 0; i < FT_COUNT; ++i)
+    printf("    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, functionTypeIdentifiers[i], functionTypeDescriptions[i]);
+}
+
+static void print_available_math_constants()
+{
+  size_t maxWidth = max_cstr_len_from_arr(mathConstantTypeIdentifiers, MC_COUNT);
+
+  printf("Supported math-constants [USAGE, NAME]:\n");
+  for (size_t i = 0; i < MC_COUNT; ++i)
+    printf("    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, mathConstantTypeIdentifiers[i], mathConstantTypeNames[i]);
+}
+
+static void print_program_config_help()
+{
+  printf("\033[36mConfiguration & mode descriptions:\033[0m\n\n");
+
+  printf("\033[34mConfiguration descriptions:\033[0m\n\n");
+
+  for (size_t configIdx = 0; configIdx < SPMC_COUNT; ++configIdx)
+  {
+    printf("\033[33m%s:\033[0m\n", specificProgramModeConfigNames[configIdx]);
+    printf("%s\n", specificProgramModeConfigDescriptions[configIdx]);
+    if (configIdx < SPMC_COUNT - 1)
+      printf("\n");
+  }
+
+  printf("\n\n");
+
+  size_t maxWidth = max_cstr_len_from_arr(specificProgramModeConfigNames, SPMC_COUNT);
+
+  printf("\033[34mConfigurations by mode:\033[0m\n\n");
+
+  for (e_global_program_mode pModeIdx = 0; pModeIdx < GPM_COUNT; ++pModeIdx)
+  {
+    printf("\033[33m%s:\033[0m\n", globalProgramModeNames[pModeIdx]);
+    printf("%s\n\n", globalProgramModeDescriptions[pModeIdx]);
+
+    printf("Specific configurations: [CONFIG, SETTING]\n");
+
+    // Prints all configurations for a specific program-mode.
+    for (e_specific_program_mode_config configIdx = 0; configIdx < SPMC_COUNT; ++configIdx)
+    {
+      bool configFlag = get_specific_program_config_ex(pModeIdx, configIdx);
+      printf("    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, specificProgramModeConfigNames[configIdx], bool_cstr(configFlag));
+    }
+
+    if (pModeIdx < GPM_COUNT - 1)
+      printf("\n");
+  }
+}
+
+static bool help_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool help = false;
   bool deprecated = false;
@@ -522,7 +761,7 @@ static bool help_run(command_t *self, const char *programName, int argc, char **
 
   flag_c_free(c);
 
-  if (argc <= 0)
+  if (argc == 0)
   {
     printf("%s - A terminal based calculator\n", programName);
     printf("Usage: %s <command> [OPTIONS]\n", programName);
@@ -530,44 +769,18 @@ static bool help_run(command_t *self, const char *programName, int argc, char **
     printf("Execute simple to more complex math expressions in the terminal.\n");
     printf("\n");
     printf("Example:\n");
-    printf(">>> %s input \"10.5 + 30 - sqrt(PI * 5.2) / 8\"\n", programName);
+    printf(">>> \033[32m%s input \"10.5 + 30 - sqrt(PI * 5.2) / 8\"\033[0m\n", programName);
     printf("\n");
 
     print_available_commands(stdout, programName, deprecated);
     printf("\n");
-
-    int max_width = 0;
-
-    // Prints program inforamtions.
-    printf("Supported operators [USAGE, NAME]:\n");
-    for (size_t i = 0; i < OP_COUNT; ++i)
-      printf("    \033[30m%-*c\033[0m   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
+    print_available_operators();
     printf("\n");
-
-    printf("Supported functions [USAGE(x), DESCRIPTION]:\n");
-    for (size_t i = 0; i < FT_COUNT; ++i)
-    {
-      int width = strlen(functionTypeIdentifiers[i]);
-      if (width > max_width)
-        max_width = width;
-    }
-    for (size_t i = 0; i < FT_COUNT; ++i)
-      printf("    \033[30m%-*s\033[0m   %s\n", max_width, functionTypeIdentifiers[i], functionTypeDescriptions[i]);
+    print_available_function();
     printf("\n");
-
-    printf("Supported math-constants [USAGE, NAME]:\n");
-    max_width = 0;
-    for (size_t i = 0; i < MC_COUNT; ++i)
-    {
-      int width = strlen(mathConstantTypeIdentifiers[i]);
-      if (width > max_width)
-        max_width = width;
-    }
-    for (size_t i = 0; i < MC_COUNT; ++i)
-      printf("    \033[30m%-*s\033[0m   %s\n", max_width, mathConstantTypeIdentifiers[i], mathConstantTypeNames[i]);
+    print_available_math_constants();
     printf("\n");
-
-    print_global_program_config_help();
+    print_program_config_help();
     printf("\n");
 
     printf("Full documentation <" FULL_DOCUMENTATION_LINK ">\n");
@@ -599,7 +812,7 @@ static bool help_run(command_t *self, const char *programName, int argc, char **
   return false;
 }
 
-static bool test_run(command_t *self, const char *programName, int argc, char **argv)
+static bool test_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool verbose = false;
   bool help = false;
@@ -866,7 +1079,7 @@ static bool test_run(command_t *self, const char *programName, int argc, char **
   return testsResult;
 }
 
-static bool system_test_run(command_t *self, const char *programName, int argc, char **argv)
+static bool system_test_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool verbose = false;
   bool help = false;
@@ -969,197 +1182,12 @@ static bool system_test_run(command_t *self, const char *programName, int argc, 
   return true;
 }
 
-typedef struct
-{
-  const char *name;
-  const char *description;
-} cli_command_t;
-
-static cli_command_t cliCommands[] = {
-    {
-        .name = "exit",
-        .description = "Exits the program",
-    },
-    {
-        .name = "show",
-        .description = "Print all variables without values",
-    },
-    {
-        .name = "showex",
-        .description = "Print all variables with values",
-    },
-};
-
-static void print_cli_commands(FILE *sink)
-{
-  const size_t arrLen = ARRAY_LEN(cliCommands);
-
-  int max_width = 0;
-  for (size_t i = 0; i < arrLen; ++i)
-  {
-    int width = strlen(cliCommands[i].name);
-    if (width > max_width)
-      max_width = width;
-  }
-
-  fprintf(sink, "Commands:\n");
-  for (size_t i = 0; i < arrLen; ++i)
-  {
-    const cli_command_t *current = &cliCommands[i];
-    fprintf(sink, "    \033[30m%-*s\033[0m   %s\n", max_width, current->name, current->description);
-  }
-  fprintf(sink, "\n");
-}
-
-static bool cli_run(command_t *self, const char *programName, int argc, char **argv)
-{
-  bool help = false;
-
-  void *c = flag_c_new(programName);
-  flag_c_bool_var(c, &help, "h", false, "Print this help message");
-  char **linkerFileName = flag_c_str(c, "l", NULL, "Used for linking to external variables");
-
-  if (!flag_c_parse(c, argc, argv))
-  {
-    print_command_usage(stderr, self, programName, c);
-    flag_c_print_error(c, stderr);
-
-    // Cleanup
-    flag_c_free(c);
-    return false;
-  }
-
-  argc = flag_c_rest_argc(c);
-  argv = flag_c_rest_argv(c);
-
-  // Used for printing a help menu.
-  if (help)
-  {
-    if (argc != 0)
-    {
-      print_command_usage(stderr, self, programName, c);
-      fprintf(stderr, "ERROR: Invalid arguments!\n");
-
-      // Cleanup
-      flag_c_free(c);
-      return false;
-    }
-
-    print_command_usage(stderr, self, programName, c);
-
-    // Cleanup
-    flag_c_free(c);
-    return true;
-  }
-
-  if (argc != 0)
-  {
-    print_command_usage(stderr, self, programName, c);
-    fprintf(stderr, "ERROR: Invalid arguments!\n");
-
-    // Cleanup
-    flag_c_free(c);
-    return false;
-  }
-
-  printf("CCALC - CLI MODE\n");
-  printf("Enter expressions and store variables.\n");
-  print_cli_commands(stdout);
-  printf("\n");
-
-  arena_t arena = {0};
-  node_variable_stack_t vs = {0};
-
-  if (*linkerFileName)
-  {
-    string_slice_t linkerInput = {0};
-
-    if (!load_file_into_string_slice(&arena, *linkerFileName, &linkerInput))
-      return_defer();
-
-    change_global_program_mode(GPM_LINKER_FILE);
-    load_linker_file(&arena, &linkerInput, &vs, false);
-
-    printf("LINKER(%s): File loaded!\n", *linkerFileName);
-    printf("\n");
-  }
-
-  change_global_program_mode(GPM_FULL_CLI);
-
-  while (true)
-  {
-    printf("\033[30m#>\033[0m ");
-
-    char *input = NULL;
-    size_t size = 0;
-    if (getline(&input, &size, stdin) == -1)
-    {
-      fprintf(stderr, "ERROR: Couldn't read the current line!\n");
-      free(input);
-      break;
-    }
-
-    // Line needs to be stored in memory for referencing because the program only uses views into that string.
-    const char *currentLine = arena_strdup(&arena, input);
-
-    free(input);
-
-    if (strncmp(currentLine, "exit", 4) == 0)
-      break;
-
-    if (strncmp(currentLine, "showex", 6) == 0)
-    {
-      print_variables(&arena, &vs, true, true, false);
-      continue;
-    }
-
-    if (strncmp(currentLine, "show", 4) == 0)
-    {
-      print_variables(&arena, &vs, false, true, false);
-      continue;
-    }
-
-    tokenizer_t tokenizer = tokenizer_execute_cstr(&arena, currentLine);
-    if (!tokenizer_is_valid(&tokenizer))
-    {
-      fprintf(stderr, "ERROR: Tokenization failed!\n");
-      continue;
-    }
-
-    lexer_t lexer = lexer_execute(&arena, &tokenizer);
-    if (!lex_is_valid(&lexer))
-    {
-      fprintf(stderr, "ERROR: Lexing failed!\n");
-      continue;
-    }
-
-    size_t oldVarCount = vs.count;
-    parser_t parser = parser_execute_ex(&arena, &lexer, &vs, false);
-
-    if (parser_contains_variables(&parser) && oldVarCount != vs.count)
-    {
-      printf("New variable stored!\n");
-      continue;
-    }
-
-    if (parser_contains_expressions(&parser))
-      node_print_result(&arena, &vs, *parser.exprs.items);
-  }
-
-  printf("Stopping program.\n");
-
-defer:
-  arena_free(&arena);
-  flag_c_free(c);
-  return true;
-}
-
 int main(int argc, char **argv)
 {
   char *programName = flag_shift_args(&argc, &argv);
 
-  // Store only the current program name without path: './bin/PROGRAM_NAME' -> 'PROGRAM_NAME'
-  cstr_chop_till_last_delim(&programName, '/');
+  // TODO: Rethink! Store only the current program name without path: './bin/PROGRAM_NAME' -> 'PROGRAM_NAME'
+  // cstr_chop_till_last_delim(&programName, '/');
 
   if (argc <= 0)
   {

@@ -10,9 +10,78 @@
 #include <math.h>
 #include <ctype.h>
 
+// Simple number functions. These are not part of the C standard library and are implemented here for convenience.
+
+#define max(a, b) ((a) > (b) ? (a) : (b))
+#define min(a, b) ((a) < (b) ? (a) : (b))
+
+double round_double(double value, int decimal_places)
+{
+  // Calculate the factor to multiply and divide by to round to the desired decimal places
+  double factor = pow(10.0, decimal_places);
+
+  // Round the value to the specified number of decimal places
+  return round(value * factor) / factor;
+}
+
+// Compares two doubles up to a specific number of decimal places.
+// Returns true if they match up to the given precision.
+bool compare_doubles(double a, double b, int decimal_places)
+{
+  // Calculate epsilon (e.g., 2 decimal places -> 0.01, 3 -> 0.001)
+  double epsilon = pow(10, -decimal_places);
+
+  // fabs() gets the absolute difference between the two numbers
+  return fabs(a - b) < epsilon;
+}
+
 // Array functions
 
 #define ARRAY_LEN(array) (sizeof(array) / sizeof(array[0]))
+
+size_t max_cstr_len_from_arr(const char **array, size_t count)
+{
+  assert(array && count > 0);
+  size_t maxWidth = 0;
+  for (size_t i = 0; i < count; ++i)
+  {
+    const char *cstr = array[i];
+    assert(cstr);
+    size_t width = strlen(cstr);
+    maxWidth = max(width, maxWidth);
+  }
+  return maxWidth;
+}
+
+typedef const char *(array_cstr_retriever_func)(void *data, size_t index);
+
+size_t max_cstr_len_from_arr_ex(void *array, size_t count, array_cstr_retriever_func retriever)
+{
+  assert(array && count > 0 && retriever);
+  size_t maxWidth = 0;
+  for (size_t i = 0; i < count; ++i)
+  {
+    const char *cstr = retriever((void *)array, i);
+    assert(cstr);
+    size_t width = strlen(cstr);
+    maxWidth = max(width, maxWidth);
+  }
+  return maxWidth;
+}
+
+size_t max_cstr_len_from_arr_offset(void *array, size_t count, size_t typeSize, size_t offset)
+{
+  assert(array && count > 0 && typeSize > 0 && offset < typeSize);
+  size_t maxWidth = 0;
+  for (size_t i = 0; i < count; ++i)
+  {
+    const char *cstr = *(const char **)((uintptr_t)array + (i * typeSize) + offset);
+    assert(cstr);
+    size_t width = strlen(cstr);
+    maxWidth = max(width, maxWidth);
+  }
+  return maxWidth;
+}
 
 // Errors
 
@@ -99,17 +168,6 @@ bool is_not_only_bit_set(int flags, int bit)
 }
 
 // Number functions
-
-// Compares two doubles up to a specific number of decimal places.
-// Returns true if they match up to the given precision.
-bool compare_doubles(double a, double b, int decimal_places)
-{
-  // Calculate epsilon (e.g., 2 decimal places -> 0.01, 3 -> 0.001)
-  double epsilon = pow(10, -decimal_places);
-
-  // fabs() gets the absolute difference between the two numbers
-  return fabs(a - b) < epsilon;
-}
 
 static bool cstr_to_number_base(const char *cstr, size_t length, double *result)
 {
