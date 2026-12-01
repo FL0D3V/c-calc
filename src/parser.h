@@ -1274,11 +1274,12 @@ void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, 
     {
       printf(" ->%s", indented ? "\n" : " ");
       print_node_ex(arena, vs, variable->expression, indented, 1, &callStack);
-      if (vs_call_stack_can_pop(&callStack))
-        vs_call_stack_pop(&callStack);
     }
 
     printf("\n");
+
+    if (vs_call_stack_can_pop(&callStack))
+      vs_call_stack_pop(&callStack);
 
     assert(callStack.count == 0);
 
