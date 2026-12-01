@@ -786,8 +786,15 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
   {
     char current = ss_get_current(ss);
 
+    // Identifiers can only start with a letter, but can contain numbers after the first character.
     if (!isgraph(current) || !isalpha(current))
-      break;
+    {
+      if (length > 0 && isdigit(current))
+      {
+      }
+      else
+        break;
+    }
 
     ++length;
     ss_seek(ss);
@@ -835,8 +842,8 @@ static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, strin
 
     if (next_new_line(arena, ss, tokenizer) ||
         next_comment(arena, ss, tokenizer) ||
-        next_number(arena, ss, tokenizer) ||
         next_identifier(arena, ss, tokenizer) ||
+        next_number(arena, ss, tokenizer) ||
         next_literal(arena, ss, tokenizer))
       continue;
 
@@ -1440,7 +1447,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     case IT_NEW_LINE:
     {
       // Filter escessive new-lines out.
-      if (i < tokenizer->count - 1 && tokenizer_at(tokenizer, i + 1)->type != IT_COMMENT && lastToken && in_tok_not(lastToken, IT_NEW_LINE))
+      if (i < tokenizer->count - 1 && lastToken && in_tok_not(lastToken, IT_NEW_LINE))
         lexer_append(arena, &lexer, token_eol(currentToken));
     }
     break;
