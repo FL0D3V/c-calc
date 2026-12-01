@@ -17,7 +17,7 @@
 #define FULL_DOCUMENTATION_LINK "https://github.com/FL0D3V/c-calc"
 #define CREATOR_LINK "https://github.com/FL0D3V"
 // MAJOR, MINOR, REVISION/PATCH, BUILD
-#define CURRENT_PROGRAM_VERSION VERSION_NEW_EX(0, 0, 1, 1);
+#define CURRENT_PROGRAM_VERSION version_new_ex(0, 0, 1, 1);
 
 // TODO: Rethink!
 #define COMPILER_VERSION "gcc version 14.2.0 (Debian 14.2.0-6)"
@@ -223,7 +223,7 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
 
   if (verbose)
   {
-    print_variables(arena, vs, true, true);
+    print_variables(arena, vs, true, true, false);
     printf("\n");
   }
 }
@@ -266,7 +266,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
 
   if (verbose)
   {
-    print_parser(arena, &parser, true, true);
+    print_parser(arena, &parser, true, true, false);
     printf("\n");
   }
 
@@ -958,7 +958,7 @@ static bool system_test_run(command_t *self, const char *programName, int argc, 
 
   if (verbose)
   {
-    print_parser(&arena, &parser, true, true);
+    print_parser(&arena, &parser, true, true, false);
     printf("\n");
   }
 
@@ -1109,13 +1109,13 @@ static bool cli_run(command_t *self, const char *programName, int argc, char **a
 
     if (strncmp(currentLine, "showex", 6) == 0)
     {
-      print_variables(&arena, &vs, true, true);
+      print_variables(&arena, &vs, true, true, false);
       continue;
     }
 
     if (strncmp(currentLine, "show", 4) == 0)
     {
-      print_variables(&arena, &vs, false, true);
+      print_variables(&arena, &vs, false, true, false);
       continue;
     }
 

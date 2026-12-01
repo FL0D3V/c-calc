@@ -24,6 +24,11 @@
 
 #define COMMENT_LITERAL '#'
 
+bool c_is_new_line(char c)
+{
+  return c == '\n';
+}
+
 typedef enum
 {
   OP_ADD,
@@ -146,10 +151,25 @@ e_operator_type ss_to_operator_type(string_slice_t *name)
   return char_to_operator_type(*name->src);
 }
 
-#define c_is_operator(c) (char_to_operator_type(c) != OP_INVALID)
-#define cstr_is_operator(cstr) (cstr_to_operator_type(cstr) != OP_INVALID)
-#define cstr_is_operator_ex(cstr, len) (cstr_to_operator_type_ex(cstr, len) != OP_INVALID)
-#define ss_is_operator(ss) (ss_to_operator_type(ss) != OP_INVALID)
+bool c_is_operator(char c)
+{
+  return char_to_operator_type(c) != OP_INVALID;
+}
+
+bool cstr_is_operator(const char *cstr)
+{
+  return cstr_to_operator_type(cstr) != OP_INVALID;
+}
+
+bool cstr_is_operator_ex(const char *cstr, size_t len)
+{
+  return cstr_to_operator_type_ex(cstr, len) != OP_INVALID;
+}
+
+bool ss_is_operator(string_slice_t *ss)
+{
+  return ss_to_operator_type(ss) != OP_INVALID;
+}
 
 // Reference: https://en.wikipedia.org/wiki/List_of_mathematical_constants
 typedef enum
@@ -238,9 +258,20 @@ e_math_constant_type ss_to_math_constant(string_slice_t *name)
   return MC_INVALID;
 }
 
-#define cstr_is_math_constant_ex(cstr, len) (cstr_to_math_constant_ex(cstr, len) != MC_INVALID)
-#define cstr_is_math_constant(cstr) (cstr_to_math_constant(cstr) != MC_INVALID)
-#define ss_is_math_constant(ss) (ss_to_math_constant(ss) != MC_INVALID)
+bool cstr_is_math_constant_ex(const char *cstr, size_t len)
+{
+  return cstr_to_math_constant_ex(cstr, len) != MC_INVALID;
+}
+
+bool cstr_is_math_constant(const char *cstr)
+{
+  return cstr_to_math_constant(cstr) != MC_INVALID;
+}
+
+bool ss_is_math_constant(string_slice_t *ss)
+{
+  return ss_to_math_constant(ss) != MC_INVALID;
+}
 
 typedef enum
 {
@@ -386,9 +417,20 @@ e_function_type ss_to_function_type(string_slice_t *name)
   return FT_INVALID;
 }
 
-#define cstr_is_function_type_ex(cstr, len) (cstr_to_function_type_ex(cstr, len) != FT_INVALID)
-#define cstr_is_function_type(cstr) (cstr_to_function_type(cstr) != FT_INVALID)
-#define ss_is_function_type(ss) (ss_to_function_type(ss) != FT_INVALID)
+bool cstr_is_function_type_ex(const char *cstr, size_t len)
+{
+  return cstr_to_function_type_ex(cstr, len) != FT_INVALID;
+}
+
+bool cstr_is_function_type(const char *cstr)
+{
+  return cstr_to_function_type(cstr) != FT_INVALID;
+}
+
+bool ss_is_function_type(string_slice_t *ss)
+{
+  return ss_to_function_type(ss) != FT_INVALID;
+}
 
 typedef enum
 {
@@ -446,10 +488,25 @@ e_paren_type ss_to_paren_type(string_slice_t *name)
   return char_to_paren_type(*name->src);
 }
 
-#define c_is_paren(c) (char_to_paren_type(c) != PT_INVALID)
-#define cstr_is_paren_ex(cstr, len) (cstr_to_paren_type_ex(cstr, len) != PT_INVALID)
-#define cstr_is_paren(cstr) (cstr_to_paren_type(cstr) != PT_INVALID)
-#define ss_is_paren(ss) (ss_to_paren_type(ss) != PT_INVALID)
+bool c_is_paren(char c)
+{
+  return char_to_paren_type(c) != PT_INVALID;
+}
+
+bool cstr_is_paren_ex(const char *cstr, size_t len)
+{
+  return cstr_to_paren_type_ex(cstr, len) != PT_INVALID;
+}
+
+bool cstr_is_paren(const char *cstr)
+{
+  return cstr_to_paren_type(cstr) != PT_INVALID;
+}
+
+bool ss_is_paren(string_slice_t *ss)
+{
+  return ss_to_paren_type(ss) != PT_INVALID;
+}
 
 // TODO: Rethink! Maybe add later here also !=, <=, >=, <, > or add it to symbols.
 typedef enum
@@ -500,21 +557,39 @@ e_common_literal_type cstr_to_common_literal_type(const char *cstr)
   return char_to_common_literal_type(cstr[0]);
 }
 
-e_common_literal_type ss_to_common_literal_type(string_slice_t *name)
+e_common_literal_type ss_to_common_literal_type(string_slice_t *ss)
 {
-  if (!name || name->len != 1)
+  if (!ss || ss->len != 1)
     return CLT_INVALID;
 
-  return char_to_common_literal_type(*name->src);
+  return char_to_common_literal_type(*ss->src);
 }
 
-#define c_is_common_literal(c) (char_to_common_literal_type(c) != CLT_INVALID)
-#define cstr_is_common_literal_ex(cstr, len) (cstr_to_common_literal_type_ex(cstr, len) != CLT_INVALID)
-#define cstr_is_common_literal(cstr) (cstr_to_common_literal_type(cstr) != CLT_INVALID)
-#define ss_is_common_literal(cstr) (ss_to_common_literal_type(cstr) != CLT_INVALID)
+bool c_is_common_literal(char c)
+{
+  return char_to_common_literal_type(c) != CLT_INVALID;
+}
+
+bool cstr_is_common_literal_ex(const char *cstr, size_t len)
+{
+  return cstr_to_common_literal_type_ex(cstr, len) != CLT_INVALID;
+}
+
+bool cstr_is_common_literal(const char *cstr)
+{
+  return cstr_to_common_literal_type(cstr) != CLT_INVALID;
+}
+
+bool ss_is_common_literal(string_slice_t *ss)
+{
+  return ss_to_common_literal_type(ss) != CLT_INVALID;
+}
 
 // Literals are all single character tokens.
-#define c_is_literal(c) (c_is_operator(c) || c_is_paren(c) || c_is_common_literal(c))
+bool c_is_literal(char c)
+{
+  return c_is_operator(c) || c_is_paren(c) || c_is_common_literal(c);
+}
 
 typedef enum
 {
@@ -545,12 +620,14 @@ typedef struct
 bool in_tok_is(input_token_t *token, e_in_tok_type type)
 {
   ASSERT_NULL(token);
+
   return token->type == type;
 }
 
 bool in_tok_not(input_token_t *token, e_in_tok_type type)
 {
   ASSERT_NULL(token);
+
   return token->type != type;
 }
 
@@ -566,6 +643,7 @@ typedef struct
 bool tokenizer_is_valid(tokenizer_t *tokenizer)
 {
   assert(tokenizer);
+
   return !tokenizer->isError && tokenizer->count > 0;
 }
 
@@ -588,17 +666,17 @@ void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value,
 
   input_token_t token = {
       .type = type,
-      .value = ss,
       .cursor = cursor,
+      .value = ss,
   };
 
   arena_da_append(arena, tokenizer, token);
 }
 
+static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
-static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 
 static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss);
 tokenizer_t tokenizer_execute_ss(arena_t *arena, string_slice_t *ss);
@@ -879,49 +957,148 @@ typedef struct
 
 typedef bool (*lex_comparator_func)(lexer_t *lexer, token_t *current, size_t pos);
 
-#define add_number_token(a, lexer, num, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_NUMBER, .as.number = (num), .cursor = (curr), .in = (inp)}))
-#define add_operator_token(a, lexer, ot, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_OPERATOR, .as.op = (ot), .cursor = (curr), .in = (inp)}))
-#define add_paren_token(a, lexer, pt, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_PAREN, .as.paren = (pt), .cursor = (curr), .in = (inp)}))
-#define add_literal_token(a, lexer, clt, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_LITERAL, .as.literal = (clt), .cursor = (curr), .in = (inp)}))
-#define add_symbol_token(a, lexer, sym, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_SYMBOL, .as.symbol = (sym), .cursor = (curr), .in = (inp)}))
-#define add_eol_token(a, lexer, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_EOL, .cursor = (curr), .in = (inp)}))
-#define add_eof_token(a, lexer, curr, inp) \
-  arena_da_append((a), (lexer), ((token_t){.type = TT_EOF, .cursor = (curr), .in = (inp)}))
+static void lexer_append(arena_t *arena, lexer_t *lexer, token_t token)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(lexer);
 
-#define tok_is(tok, t) ((tok)->type == (t))
-#define tok_not(tok, t) ((tok)->type != (t))
+  arena_da_append(arena, lexer, token);
+}
 
-#define tok_is_eol(tok) (tok_is(tok, TT_EOL))
-#define tok_is_eof(tok) (tok_is(tok, TT_EOF))
-#define tok_is_end(tok) (tok_is_eol(tok) || tok_is_eof(tok))
+static token_t base_token(e_token_type type, size_t cursor, input_token_t *currTok)
+{
+  string_view_t view = currTok != NULL ? string_view_new(ss_get_current_ptr(&currTok->value), currTok->value.len) : string_view_new(NULL, 0);
+  return (token_t){
+      .type = type,
+      .cursor = cursor,
+      .in = view,
+  };
+}
 
-#define tok_is_specific_operator(tok, ot) \
-  (tok_is(tok, TT_OPERATOR) && (tok)->as.op == (ot))
-#define tok_not_specific_operator(tok, ot) \
-  (tok_not(tok, TT_OPERATOR) || (tok)->as.op != (ot))
-#define tok_is_number_prefix_operator(tok) \
-  (tok_is(tok, TT_OPERATOR) && ((tok)->as.op == OP_ADD || (tok)->as.op == OP_SUB))
+static token_t token_number(double value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_NUMBER, currTok->cursor, currTok);
+  token.as.number = value;
+  return token;
+}
 
-#define tok_is_specific_paren(tok, pt) \
-  (tok_is(tok, TT_PAREN) && (tok)->as.paren == (pt))
-#define tok_not_specific_paren(tok, pt) \
-  (tok_not((tok), TT_PAREN) || (tok)->as.paren != (pt))
+static token_t token_operator(e_operator_type value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_OPERATOR, currTok->cursor, currTok);
+  token.as.op = value;
+  return token;
+}
 
-#define tok_is_specific_literal(tok, lt) \
-  (tok_is(tok, TT_LITERAL) && (tok)->as.literal == (lt))
-#define tok_not_specific_literal(tok, lt) \
-  (tok_not(tok, TT_LITERAL) || (tok)->as.literal != (lt))
+static token_t token_paren(e_paren_type value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_PAREN, currTok->cursor, currTok);
+  token.as.paren = value;
+  return token;
+}
 
-#define tok_is_math_constant(tok) \
-  (tok_is(tok, TT_SYMBOL) && ss_is_math_constant(&tok->as.symbol))
-#define tok_is_function_type(tok) \
-  (tok_is(tok, TT_SYMBOL) && ss_is_function_type(&tok->as.symbol))
+static token_t token_literal(e_common_literal_type value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_LITERAL, currTok->cursor, currTok);
+  token.as.literal = value;
+  return token;
+}
+
+static token_t token_symbol(string_slice_t value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_SYMBOL, currTok->cursor, currTok);
+  token.as.symbol = value;
+  return token;
+}
+
+static token_t token_eol(input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  return base_token(TT_EOL, currTok->cursor, currTok);
+}
+
+static token_t token_eof(size_t cursor)
+{
+  return base_token(TT_EOF, cursor, NULL);
+}
+
+// Token checks
+
+bool tok_is(token_t *token, e_token_type type)
+{
+  return token->type == type;
+}
+
+bool tok_not(token_t *token, e_token_type type)
+{
+  return token->type != type;
+}
+
+bool tok_is_eol(token_t *token)
+{
+  return tok_is(token, TT_EOL);
+}
+
+bool tok_is_eof(token_t *token)
+{
+  return tok_is(token, TT_EOF);
+}
+
+bool tok_is_end(token_t *token)
+{
+  return tok_is_eol(token) || tok_is_eof(token);
+}
+
+bool tok_is_specific_operator(token_t *token, e_operator_type type)
+{
+  return tok_is(token, TT_OPERATOR) && token->as.op == type;
+}
+
+bool tok_not_specific_operator(token_t *token, e_operator_type type)
+{
+  return tok_not(token, TT_OPERATOR) || token->as.op != type;
+}
+
+bool tok_is_number_prefix_operator(token_t *token)
+{
+  return tok_is(token, TT_OPERATOR) && (token->as.op == OP_ADD || token->as.op == OP_SUB);
+}
+
+bool tok_is_specific_paren(token_t *token, e_paren_type type)
+{
+  return tok_is(token, TT_PAREN) && token->as.paren == type;
+}
+
+bool tok_not_specific_paren(token_t *token, e_paren_type type)
+{
+  return tok_not(token, TT_PAREN) || token->as.paren != type;
+}
+
+bool tok_is_specific_literal(token_t *token, e_common_literal_type type)
+{
+  return tok_is(token, TT_LITERAL) && token->as.literal == type;
+}
+
+bool tok_not_specific_literal(token_t *token, e_common_literal_type type)
+{
+  return tok_not(token, TT_LITERAL) || token->as.literal != type;
+}
+
+bool tok_is_math_constant(token_t *token)
+{
+  return tok_is(token, TT_SYMBOL) && ss_is_math_constant(&token->as.symbol);
+}
+
+bool tok_is_function_type(token_t *token)
+{
+  return tok_is(token, TT_SYMBOL) && ss_is_function_type(&token->as.symbol);
+}
+
+// Lexer checks
 
 bool lex_in_range(lexer_t *lexer, size_t pos)
 {
@@ -1225,7 +1402,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     {
       // Filter escessive new-lines out.
       if (lastToken && in_tok_not(lastToken, IT_NEW_LINE))
-        add_eol_token(arena, &lexer, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
+        lexer_append(arena, &lexer, token_eol(currentToken));
     }
     break;
     case IT_COMMENT:
@@ -1241,7 +1418,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (op == OP_INVALID)
           UNREACHABLE("Invalid operator-type!");
 
-        add_operator_token(arena, &lexer, op, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
+        lexer_append(arena, &lexer, token_operator(op, currentToken));
       }
       else if (ss_is_paren(&currentToken->value))
       {
@@ -1249,7 +1426,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (pt == PT_INVALID)
           UNREACHABLE("Invalid paren-type!");
 
-        add_paren_token(arena, &lexer, pt, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
+        lexer_append(arena, &lexer, token_paren(pt, currentToken));
       }
       else if (ss_is_common_literal(&currentToken->value))
       {
@@ -1257,7 +1434,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (clt == CLT_INVALID)
           UNREACHABLE("Invalid common-literal-type!");
 
-        add_literal_token(arena, &lexer, clt, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
+        lexer_append(arena, &lexer, token_literal(clt, currentToken));
       }
       else
         UNREACHABLE("Invalid literal value!");
@@ -1272,13 +1449,13 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       case NCR_VALID:
       {
         // Number found.
-        add_number_token(arena, &lexer, numRes.result, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
+        lexer_append(arena, &lexer, token_number(numRes.result, currentToken));
       }
       break;
       case NCR_NOT_A_NUMBER:
       {
         // Just a symbol like variable-names, math-constants, function-names, ...
-        add_symbol_token(arena, &lexer, currentToken->value, currentToken->cursor, string_view_new(ss_get_current_ptr(&currentToken->value), currentToken->value.len));
+        lexer_append(arena, &lexer, token_symbol(currentToken->value, currentToken));
       }
       break;
       case NCR_NULL_OR_EMPTY:
@@ -1317,7 +1494,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
   if (!currentToken)
     endCursor = currentToken->cursor + 1;
 
-  add_eof_token(arena, &lexer, endCursor, string_view_new(NULL, 0));
+  lexer_append(arena, &lexer, token_eof(endCursor));
 
   return lexer;
 }

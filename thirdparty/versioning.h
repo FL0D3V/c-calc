@@ -1,24 +1,30 @@
 #ifndef _VERSIONING_H_
 #define _VERSIONING_H_
 
-#include <stdlib.h>
-
-// Versioning
 typedef struct
 {
-  size_t major;
-  size_t minor;
-  size_t revision;
-  size_t build;
+  int major;
+  int minor;
+  int revision;
+  int build;
 } version_t;
 
-#define VERSION_NEW(maj, min, rev) \
-  ((version_t){.major = (maj), .minor = (min), .revision = (rev), .build = 1})
+version_t version_new_ex(int major, int minor, int revision, int build)
+{
+  return (version_t){
+      .major = major,
+      .minor = minor,
+      .revision = revision,
+      .build = build,
+  };
+}
 
-#define VERSION_NEW_EX(maj, min, rev, b) \
-  ((version_t){.major = (maj), .minor = (min), .revision = (rev), .build = (b)})
+version_t version_new(int major, int minor, int revision)
+{
+  return version_new_ex(major, minor, revision, 1);
+}
 
-#define VERSION_FORMAT "v%zu.%zu.%zu-%zu"
+#define VERSION_FORMAT "v%d.%d.%d-%d"
 #define VERSION_ARGS(v) (v).major, (v).minor, (v).revision, (v).build
 
 #endif // !_VERSIONING_H_

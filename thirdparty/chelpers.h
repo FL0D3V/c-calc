@@ -47,24 +47,15 @@
 
 #define _DECIMAL_SEPERATOR_CHARACTER '.'
 
-#define c_is_decimal_seperator(c) ((c) == _DECIMAL_SEPERATOR_CHARACTER)
-#define c_is_number(c) (isdigit((c)) || c_is_decimal_seperator((c)))
-
-bool cstr_is_new_line_ex(const char *cstr, size_t len)
+bool c_is_decimal_seperator(char c)
 {
-  if (!cstr || len != 1)
-    return false;
-  return cstr[0] == '\n';
+  return c == _DECIMAL_SEPERATOR_CHARACTER;
 }
 
-bool cstr_is_new_line(const char *cstr)
+bool c_is_number(char c)
 {
-  if (!cstr || strlen(cstr) != 1)
-    return false;
-  return cstr[0] == '\n';
+  return isdigit(c) || c_is_decimal_seperator(c);
 }
-
-#define c_is_new_line(c) ((c) == '\n')
 
 // String functions
 
@@ -155,20 +146,54 @@ static_assert(NCR_COUNT == 5, "Amount of number-check-return-values have changed
 typedef struct
 {
   double result;
-  int cursor;
+  size_t cursor;
   e_num_res_error_codes errorCode;
 } number_res_t;
 
-#define _NUM_RES_NULL() ((number_res_t){.errorCode = NCR_NULL_OR_EMPTY})
-#define _NUM_RES_SUCCESS(cur, num) ((number_res_t){.errorCode = NCR_VALID, .cursor = (cur), .result = (num)})
-#define _NUM_RES_TOO_MANY_COMMA(cur) ((number_res_t){.errorCode = NCR_TOO_MANY_COMMAS, .cursor = (cur)})
-#define _NUM_RES_COMMA_AT_END(cur) ((number_res_t){.errorCode = NCR_COMMA_AT_END, .cursor = (cur)})
-#define _NUM_RES_INVALID(cur) ((number_res_t){.errorCode = NCR_NOT_A_NUMBER, .cursor = (cur)})
+static number_res_t num_res_success(size_t cur, double value)
+{
+  return (number_res_t){
+      .errorCode = NCR_VALID,
+      .cursor = cur,
+      .result = value,
+  };
+}
+
+static number_res_t num_res_err_null()
+{
+  return (number_res_t){
+      .errorCode = NCR_NULL_OR_EMPTY,
+  };
+}
+
+static number_res_t num_res_err_too_many_commas(size_t cur)
+{
+  return (number_res_t){
+      .errorCode = NCR_TOO_MANY_COMMAS,
+      .cursor = cur,
+  };
+}
+
+static number_res_t num_res_err_comma_at_end(size_t cur)
+{
+  return (number_res_t){
+      .errorCode = NCR_COMMA_AT_END,
+      .cursor = cur,
+  };
+}
+
+static number_res_t num_res_err_not_a_number(size_t cur)
+{
+  return (number_res_t){
+      .errorCode = NCR_NOT_A_NUMBER,
+      .cursor = cur,
+  };
+}
 
 number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOperator)
 {
   if (!cstr || len == 0)
-    return _NUM_RES_NULL();
+    return num_res_err_null();
 
   bool prefixMinusFound;
   bool decimalSeperatorFound = false;
@@ -185,15 +210,15 @@ number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOp
     }
 
     if (!c_is_number(*current))
-      return _NUM_RES_INVALID(i);
+      return num_res_err_not_a_number(i);
 
     if (c_is_decimal_seperator(*current))
     {
       if (decimalSeperatorFound)
-        return _NUM_RES_TOO_MANY_COMMA(i);
+        return num_res_err_too_many_commas(i);
 
       if (i == len - 1)
-        return _NUM_RES_COMMA_AT_END(i);
+        return num_res_err_comma_at_end(i);
 
       decimalSeperatorFound = true;
     }
@@ -209,13 +234,13 @@ number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOp
   if (handlePrefixOperator && prefixMinusFound)
     number = 0 - number;
 
-  return _NUM_RES_SUCCESS(len, number);
+  return num_res_success(len, number);
 }
 
 number_res_t cstr_to_number(const char *cstr, bool handlePrefixOperator)
 {
   if (!cstr)
-    return _NUM_RES_NULL();
+    return num_res_err_null();
 
   return cstr_to_number_ex(cstr, strlen(cstr), handlePrefixOperator);
 }
