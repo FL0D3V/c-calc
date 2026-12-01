@@ -126,17 +126,26 @@ char ss_seek(string_slice_t *slice)
   return *((char *)(++slice->current_ptr));
 }
 
+void ss_pos_to(string_slice_t *slice, size_t pos)
+{
+  _SS_ASSERT_IF_NOT_VALID(slice);
+  assert(pos < slice->len && "Given position is out of range!");
+  slice->current_ptr = slice->start_ptr + pos;
+}
+
 // Used for going one character back again.
 char ss_revert_seek(string_slice_t *slice)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
-  return *((char *)(--slice->current_ptr));
+  slice->current_ptr = slice->current_ptr > slice->start_ptr ? slice->current_ptr - 1 : slice->start_ptr;
+  return *((char *)slice->current_ptr);
 }
 
 bool ss_is_space(string_slice_t *slice)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
-  return _SS_IS_IN_RANGE(slice) && isspace(ss_get_current(slice));
+  char current = ss_get_current(slice);
+  return _SS_IS_IN_RANGE(slice) && (isspace(current) || !isgraph(current));
 }
 
 bool ss_is_new_line(string_slice_t *slice)
@@ -150,7 +159,7 @@ size_t ss_seek_spaces_ex(string_slice_t *slice, bool seekNewLines)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
   size_t count = 0;
-  while (ss_is_space(slice))
+  while (ss_in_range(slice) && ss_is_space(slice))
   {
     if (!seekNewLines && ss_get_current(slice) == '\n')
       break;
@@ -165,7 +174,7 @@ size_t ss_seek_spaces(string_slice_t *slice)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
   size_t count = 0;
-  while (ss_is_space(slice))
+  while (ss_in_range(slice) && ss_is_space(slice))
   {
     ss_seek(slice);
     count++;
@@ -177,22 +186,29 @@ size_t ss_seek_spaces(string_slice_t *slice)
 // This function will remove excessive new-lines and leave just the first.
 void ss_seek_extra_new_lines(string_slice_t *slice)
 {
-  ss_seek_spaces_ex(slice, false);
+  size_t newLineCount = 0;
+  size_t lastNewLinePos = 0;
+  size_t startPos = ss_current_pos(slice);
+
+  while (ss_in_range(slice))
+  {
+    ss_seek_spaces_ex(slice, false);
+
+    if (ss_in_range(slice) && ss_is_new_line(slice))
+    {
+      newLineCount++;
+      lastNewLinePos = ss_current_pos(slice);
+      ss_seek(slice);
+    }
+    else
+      break;
+  }
 
   if (!ss_in_range(slice))
     return;
 
-  if (ss_is_new_line(slice))
-  {
-    do
-    {
-      ss_seek(slice);
-      ss_seek_spaces_ex(slice, false);
-    } while (ss_in_range(slice) && ss_is_new_line(slice));
-
-    if (ss_in_range(slice))
-      ss_revert_seek(slice);
-  }
+  if (newLineCount > 0 && startPos > 0)
+    ss_pos_to(slice, lastNewLinePos);
 }
 
 bool ss_compare(string_slice_t *val1, string_slice_t *val2)

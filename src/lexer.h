@@ -9,12 +9,14 @@
 #define T_ERROR_NAME "TOKENIZATION-ERROR"
 #define T_ERROR_NO_INPUT_GIVEN() \
   fprintf(stderr, T_ERROR_NAME ": No input given!\n")
-#define T_ERROR_TOKENIZATION_FAILED() \
-  fprintf(stderr, T_ERROR_NAME ": Tokenization failed!\n")
+#define T_ERROR_TOKENIZATION_FAILED(cursor, c) \
+  fprintf(stderr, T_ERROR_NAME ":%zu: Unhandled value ('%c')!\n", cursor, c)
 #define T_ERROR_GIVEN_TOKENIZER_INVALID() \
   fprintf(stderr, T_ERROR_NAME ": Can't print the tokenizer because an error happend!\n")
 
 #define L_ERROR_NAME "LEXING-ERROR"
+#define L_ERROR_INVALID_LITERAL(cursor, tok) \
+  fprintf(stderr, L_ERROR_NAME ":%zu: '" SS_FMT "' is an invalid literal value!\n", (cursor), SS_ARG(&tok->value))
 #define L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(cursor, tok) \
   fprintf(stderr, L_ERROR_NAME ":%zu: A number can only contain 1 decimal point ('" SS_FMT "')!\n", (cursor), SS_ARG(&tok->value))
 #define L_ERROR_COMMA_AT_END(cursor, tok) \
@@ -594,20 +596,22 @@ bool c_is_literal(char c)
 typedef enum
 {
   IT_NEW_LINE,
-  IT_LITERAL,
-  IT_ID,
   IT_COMMENT,
+  IT_NUMBER,
+  IT_ID,
+  IT_LITERAL,
 
   IT_COUNT
 } e_in_tok_type;
 
-static_assert(IT_COUNT == 4, "Amount of input token types changed");
+static_assert(IT_COUNT == 5, "Amount of input token types changed");
 
 const char *inputTokenTypeNames[IT_COUNT] = {
-    [IT_LITERAL] = "Literal",
-    [IT_ID] = "Identifier",
     [IT_NEW_LINE] = "New-Line",
     [IT_COMMENT] = "Comment",
+    [IT_NUMBER] = "Number",
+    [IT_ID] = "Identifier",
+    [IT_LITERAL] = "Literal",
 };
 
 typedef struct
@@ -731,11 +735,38 @@ static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   } while (ss_in_range(ss));
 
   // Remove trailing spaces. ("This is a test     " -> "This is a test")
-  while (length > 0 && isspace(*(char *)(startPtr + length - 1)))
+  while (length > 0 && !isgraph(*(char *)(startPtr + length - 1)))
     --length;
 
   if (length > 0)
     tokenizer_append(arena, tokenizer, startPtr, length, ss_current_pos(ss) - length, IT_COMMENT);
+
+  return length > 0;
+}
+
+static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(ss);
+  ASSERT_NULL(tokenizer);
+  assert(ss_in_range(ss));
+
+  const char *currentPtr = ss_get_current_ptr(ss);
+  size_t length = 0;
+
+  do
+  {
+    char current = ss_get_current(ss);
+
+    if (!isgraph(current) || (!isdigit(current) && current != DECIMAL_SEPERATOR_CHARACTER))
+      break;
+
+    ++length;
+    ss_seek(ss);
+  } while (ss_in_range(ss));
+
+  if (length > 0)
+    tokenizer_append(arena, tokenizer, currentPtr, length, ss_current_pos(ss) - length, IT_NUMBER);
 
   return length > 0;
 }
@@ -755,11 +786,8 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
   {
     char current = ss_get_current(ss);
 
-    // If the current character is a space or a literal character, we stop the symbol tokenization.
-    if (isspace(current) || c_is_literal(current))
+    if (!isgraph(current) || !isalpha(current))
       break;
-
-    // TODO: Maybe check that only ascii and valid numbers (like '10' or '5.52') will get parsed here.
 
     ++length;
     ss_seek(ss);
@@ -779,7 +807,8 @@ static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   ASSERT_NULL(tokenizer);
   assert(ss_in_range(ss));
 
-  bool isLiteral = c_is_literal(ss_get_current(ss));
+  char curr = ss_get_current(ss);
+  bool isLiteral = isgraph(curr) && ispunct(curr) && !isalpha(curr) && !isdigit(curr);
 
   if (isLiteral)
   {
@@ -806,12 +835,13 @@ static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, strin
 
     if (next_new_line(arena, ss, tokenizer) ||
         next_comment(arena, ss, tokenizer) ||
+        next_number(arena, ss, tokenizer) ||
         next_identifier(arena, ss, tokenizer) ||
         next_literal(arena, ss, tokenizer))
       continue;
 
     // Error
-    T_ERROR_TOKENIZATION_FAILED();
+    T_ERROR_TOKENIZATION_FAILED(ss_current_pos(ss), ss_get_current(ss));
     tokenizer->isError = true;
     break;
   }
@@ -876,16 +906,17 @@ void tokenizer_print(const tokenizer_t *tokenizer)
 
     switch (currTok->type)
     {
-    case IT_LITERAL:
-    case IT_ID:
-    case IT_COMMENT:
-    {
-      printf("%s('" SS_FMT "'), len=%zu", inputTokenTypeNames[currTok->type], SS_ARG(&currTok->value), currTok->value.len);
-    }
-    break;
     case IT_NEW_LINE:
     {
       printf("%s", inputTokenTypeNames[currTok->type]);
+    }
+    break;
+    case IT_COMMENT:
+    case IT_NUMBER:
+    case IT_ID:
+    case IT_LITERAL:
+    {
+      printf("%s('" SS_FMT "'), len=%zu", inputTokenTypeNames[currTok->type], SS_ARG(&currTok->value), currTok->value.len);
     }
     break;
     case IT_COUNT:
@@ -1409,7 +1440,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     case IT_NEW_LINE:
     {
       // Filter escessive new-lines out.
-      if (lastToken && in_tok_not(lastToken, IT_NEW_LINE))
+      if (i < tokenizer->count - 1 && tokenizer_at(tokenizer, i + 1)->type != IT_COMMENT && lastToken && in_tok_not(lastToken, IT_NEW_LINE))
         lexer_append(arena, &lexer, token_eol(currentToken));
     }
     break;
@@ -1445,10 +1476,19 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         lexer_append(arena, &lexer, token_literal(clt, currentToken));
       }
       else
-        UNREACHABLE("Invalid literal value!");
+      {
+        L_ERROR_INVALID_LITERAL(currentToken->cursor, currentToken);
+        lexer.isError = true;
+      }
     }
     break;
     case IT_ID:
+    {
+      // Just a symbol like variable-names, math-constants, function-names, ...
+      lexer_append(arena, &lexer, token_symbol(currentToken->value, currentToken));
+    }
+    break;
+    case IT_NUMBER:
     {
       number_res_t numRes = cstr_to_number_ex(ss_get_current_ptr(&currentToken->value), currentToken->value.len, false);
       size_t errCursor = currentToken->cursor + numRes.cursor;
@@ -1458,17 +1498,6 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       {
         // Number found.
         lexer_append(arena, &lexer, token_number(numRes.result, currentToken));
-      }
-      break;
-      case NCR_NOT_A_NUMBER:
-      {
-        // Just a symbol like variable-names, math-constants, function-names, ...
-        lexer_append(arena, &lexer, token_symbol(currentToken->value, currentToken));
-      }
-      break;
-      case NCR_NULL_OR_EMPTY:
-      {
-        UNREACHABLE("Number-Token was NULL!");
       }
       break;
       case NCR_TOO_MANY_COMMAS:
@@ -1483,9 +1512,19 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         lexer.isError = true;
       }
       break;
+      case NCR_NOT_A_NUMBER:
+      {
+        UNREACHABLE("Invalid number!");
+      }
+      break;
+      case NCR_NULL_OR_EMPTY:
+      {
+        UNREACHABLE("Number-Token was NULL!");
+      }
+      break;
       case NCR_COUNT:
       default:
-        UNREACHABLE("Invalid number-check return value!");
+        UNREACHABLE("Invalid num-res-error-code!");
       }
     }
     break;
