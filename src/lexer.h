@@ -10,7 +10,7 @@
 #define T_ERROR_NO_INPUT_GIVEN() \
   fprintf(stderr, T_ERROR_NAME ": No input given!\n")
 #define T_ERROR_TOKENIZATION_FAILED(cursor, c) \
-  fprintf(stderr, T_ERROR_NAME ":%zu: Unhandled value ('%c')!\n", cursor, c)
+  fprintf(stderr, T_ERROR_NAME ":%zu: Invalid character found: '%c'!\n", cursor, c)
 #define T_ERROR_GIVEN_TOKENIZER_INVALID() \
   fprintf(stderr, T_ERROR_NAME ": Can't print the tokenizer because an error happend!\n")
 
@@ -25,11 +25,6 @@
   fprintf(stderr, L_ERROR_NAME ": Can't print the lexer because an error happend!\n")
 
 #define COMMENT_LITERAL '#'
-
-bool c_is_new_line(char c)
-{
-  return c == '\n';
-}
 
 typedef enum
 {
@@ -614,8 +609,10 @@ const char *inputTokenTypeNames[IT_COUNT] = {
     [IT_LITERAL] = "Literal",
 };
 
+// TODO: Rethink! Maybe put this into stringslice and let it handle the cursor position.
 typedef struct
 {
+  size_t cursor;
   size_t row;
   size_t col;
 } line_pos_t;
@@ -624,10 +621,11 @@ typedef struct
 {
   e_in_tok_type type;
   string_slice_t value;
+  // TODO: Maybe remove when line pos is implemented
   size_t cursor;
 
   // TODO: Add a line position to the token. This will be used for error messages.
-  line_pos_t pos;
+  // line_pos_t pos;
 } input_token_t;
 
 bool in_tok_is(input_token_t *token, e_in_tok_type type)
@@ -657,7 +655,7 @@ bool tokenizer_is_valid(tokenizer_t *tokenizer)
 {
   assert(tokenizer);
 
-  return !tokenizer->isError && tokenizer->count > 0;
+  return !tokenizer->isError;
 }
 
 input_token_t *tokenizer_at(tokenizer_t *tokenizer, size_t index)
@@ -694,7 +692,7 @@ static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
 static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss);
 tokenizer_t tokenizer_execute_ss(arena_t *arena, string_slice_t *ss);
 tokenizer_t tokenizer_execute_cstr(arena_t *arena, const char *input);
-void tokenizer_print(const tokenizer_t *tokenizer);
+void tokenizer_print(tokenizer_t *tokenizer);
 
 static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
@@ -703,7 +701,7 @@ static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *token
   ASSERT_NULL(tokenizer);
   assert(ss_in_range(ss));
 
-  bool isNL = c_is_new_line(ss_get_current(ss));
+  bool isNL = ss_is_new_line(ss);
 
   if (isNL)
   {
@@ -722,35 +720,44 @@ static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   ASSERT_NULL(tokenizer);
   assert(ss_in_range(ss));
 
-  if (ss_get_current(ss) != COMMENT_LITERAL)
+  if (!tokenizer_is_valid(tokenizer))
     return false;
+
+  if (ss_current_not(ss, COMMENT_LITERAL))
+    return false;
+
+  size_t commendStartCursor = ss_current_pos(ss);
 
   ss_seek(ss);
 
-  // Seek spaces at the start. ("#        This is a test    " -> "This is a test    ")
+  // Seek spaces at the start. ("        This is a test    " -> "This is a test    ")
   ss_seek_spaces_ex(ss, false);
+
+  // Comment was empty, ignore it. Used to avoid out of bounds assertions.
+  if (!ss_in_range(ss))
+    return true;
 
   // First non space character after the comment start literal
   const char *startPtr = ss_get_current_ptr(ss);
-  size_t length = 0;
+  size_t startPos = ss_current_pos(ss);
 
-  do
-  {
-    if (c_is_new_line(ss_get_current(ss)))
-      break;
-
-    ++length;
+  while (ss_in_range(ss) && !ss_is_new_line(ss) && isascii(ss_get_current(ss)))
     ss_seek(ss);
-  } while (ss_in_range(ss));
 
-  // Remove trailing spaces. ("This is a test     " -> "This is a test")
-  while (length > 0 && !isgraph(*(char *)(startPtr + length - 1)))
-    --length;
+  // If the comment contains non-ascii characters, we will not tokenize it.
+  if (ss_in_range(ss) && !isascii(ss_get_current(ss)))
+    return false;
 
-  if (length > 0)
-    tokenizer_append(arena, tokenizer, startPtr, length, ss_current_pos(ss) - length, IT_COMMENT);
+  size_t length = ss_current_pos(ss) - startPos;
+  if (length == 0) // If the comment was empty, ignore it and skip to the next token.
+    return true;
 
-  return length > 0;
+  size_t endPos = ss_peek_back_to_first_non_space_char(ss);
+  length = endPos - startPos + 1;
+
+  tokenizer_append(arena, tokenizer, startPtr, length, commendStartCursor, IT_COMMENT);
+
+  return true;
 }
 
 static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
@@ -760,24 +767,29 @@ static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeniz
   ASSERT_NULL(tokenizer);
   assert(ss_in_range(ss));
 
-  const char *currentPtr = ss_get_current_ptr(ss);
-  size_t length = 0;
+  if (!tokenizer_is_valid(tokenizer))
+    return false;
 
-  do
+  size_t numberStartCursor = ss_current_pos(ss);
+  const char *startPtr = ss_get_current_ptr(ss);
+
+  while (ss_in_range(ss))
   {
     char current = ss_get_current(ss);
 
-    if (!isgraph(current) || (!isdigit(current) && current != DECIMAL_SEPERATOR_CHARACTER))
+    if (!isascii(current) || !isgraph(current) || (!isdigit(current) && current != DECIMAL_SEPERATOR_CHARACTER))
       break;
 
-    ++length;
     ss_seek(ss);
-  } while (ss_in_range(ss));
+  }
 
-  if (length > 0)
-    tokenizer_append(arena, tokenizer, currentPtr, length, ss_current_pos(ss) - length, IT_NUMBER);
+  size_t length = ss_current_pos(ss) - numberStartCursor;
+  if (length == 0)
+    return false;
 
-  return length > 0;
+  tokenizer_append(arena, tokenizer, startPtr, length, numberStartCursor, IT_NUMBER);
+
+  return true;
 }
 
 // Tokenizes a collection of characters into an identifier which are not whitespace or literals.
@@ -788,31 +800,38 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
   ASSERT_NULL(tokenizer);
   assert(ss_in_range(ss));
 
-  const char *currentPtr = ss_get_current_ptr(ss);
-  size_t length = 0;
+  if (!tokenizer_is_valid(tokenizer))
+    return false;
 
-  do
+  size_t idStartCursor = ss_current_pos(ss);
+  const char *currentPtr = ss_get_current_ptr(ss);
+  bool seeked = false;
+
+  while (ss_in_range(ss))
   {
     char current = ss_get_current(ss);
 
     // Identifiers can only start with a letter, but can contain numbers after the first character.
-    if (!isgraph(current) || !isalpha(current))
+    if (!isascii(current) || !isgraph(current) || !isalpha(current))
     {
-      if (length > 0 && isdigit(current))
+      if (seeked && isdigit(current))
       {
       }
       else
         break;
     }
 
-    ++length;
     ss_seek(ss);
-  } while (ss_in_range(ss));
+    seeked = true;
+  }
 
-  if (length > 0)
-    tokenizer_append(arena, tokenizer, currentPtr, length, ss_current_pos(ss) - length, IT_ID);
+  size_t length = ss_current_pos(ss) - idStartCursor;
+  if (length == 0)
+    return false;
 
-  return length > 0;
+  tokenizer_append(arena, tokenizer, currentPtr, length, idStartCursor, IT_ID);
+
+  return true;
 }
 
 // Tokenizes a single character literal if valid.
@@ -823,8 +842,12 @@ static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   ASSERT_NULL(tokenizer);
   assert(ss_in_range(ss));
 
-  char curr = ss_get_current(ss);
-  bool isLiteral = isgraph(curr) && ispunct(curr) && !isalpha(curr) && !isdigit(curr);
+  if (!tokenizer_is_valid(tokenizer))
+    return false;
+
+  char current = ss_get_current(ss);
+
+  bool isLiteral = isascii(current) && isgraph(current) && ispunct(current) && !isalpha(current) && !isdigit(current);
 
   if (isLiteral)
   {
@@ -849,12 +872,14 @@ static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, strin
     if (!ss_in_range(ss))
       break;
 
-    if (next_new_line(arena, ss, tokenizer) ||
-        next_comment(arena, ss, tokenizer) ||
+    if (next_comment(arena, ss, tokenizer) ||
+        next_new_line(arena, ss, tokenizer) ||
         next_identifier(arena, ss, tokenizer) ||
         next_number(arena, ss, tokenizer) ||
         next_literal(arena, ss, tokenizer))
       continue;
+
+    assert(ss_in_range(ss));
 
     // Error
     T_ERROR_TOKENIZATION_FAILED(ss_current_pos(ss), ss_get_current(ss));
@@ -904,13 +929,19 @@ tokenizer_t tokenizer_execute_cstr(arena_t *arena, const char *input)
   return tokenizer;
 }
 
-void tokenizer_print(const tokenizer_t *tokenizer)
+void tokenizer_print(tokenizer_t *tokenizer)
 {
   ASSERT_NULL(tokenizer);
 
-  if (tokenizer->isError || tokenizer->count == 0)
+  if (!tokenizer_is_valid(tokenizer))
   {
     T_ERROR_GIVEN_TOKENIZER_INVALID();
+    return;
+  }
+
+  if (tokenizer->count == 0)
+  {
+    printf("No tokens found!\n");
     return;
   }
 
@@ -918,7 +949,7 @@ void tokenizer_print(const tokenizer_t *tokenizer)
 
   for (size_t i = 0; i < tokenizer->count; ++i)
   {
-    input_token_t *currTok = &tokenizer->items[i];
+    input_token_t *currTok = tokenizer_at(tokenizer, i);
 
     switch (currTok->type)
     {
@@ -939,6 +970,7 @@ void tokenizer_print(const tokenizer_t *tokenizer)
     default:
       UNREACHABLE("Invalid input-token-type!");
     }
+
     printf("\n");
   }
 }
@@ -1157,6 +1189,12 @@ bool lex_next_in_range(lexer_t *lexer, size_t pos)
 {
   assert(lexer);
   return (pos + 1) < lexer->count;
+}
+
+bool lex_is_error(lexer_t *lexer)
+{
+  assert(lexer);
+  return lexer->isError || lexer->count == 0;
 }
 
 bool lex_is_valid(lexer_t *lexer)
@@ -1554,7 +1592,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
 
   // Add the eof token at the end. If the tokenizer is empty, it will be the only token.
   size_t endCursor = 0;
-  if (!currentToken)
+  if (currentToken)
     endCursor = currentToken->cursor + 1;
 
   lexer_append(arena, &lexer, token_eof(endCursor));
@@ -1566,9 +1604,15 @@ void lexer_print(lexer_t *lexer)
 {
   ASSERT_NULL(lexer);
 
-  if (lexer->isError || lexer->count == 0)
+  if (lex_is_error(lexer))
   {
     L_ERROR_GIVEN_LEXER_INVALID();
+    return;
+  }
+
+  if (lexer->count == 0)
+  {
+    printf("No lexed tokens found!\n");
     return;
   }
 
@@ -1614,6 +1658,7 @@ void lexer_print(lexer_t *lexer)
       UNREACHABLE("Invalid token-type!");
       break;
     }
+
     printf("\n");
   }
 }

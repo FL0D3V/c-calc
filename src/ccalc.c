@@ -1122,11 +1122,12 @@ static bool system_test_run(const command_t *self, const char *programName, int 
       "PI = test * 20\n"
       "func(x,y,z) = 1 * x + 2 * y - 3 * z\n"
       "# A test function.\n"
-      "testFunc(s) = 10 + PI\n"
+      "testFunc(s) = 10 + PI * s\n"
       "# Below are all expressions which should get evaluated.\n"
       "= (func(1+1, 2+2, 3+3) * test + 10 + (PI * 2)) + testFunc(a + (PI ^ 2))\n"
       "= 1 + ((test) / (2 * sqrt((PI ^ 2) + (3 ^ 2))) - 2) * (2 + 2) + atan2(5, 10) - func(10+5, PI, a)\n"
-      "= 10 + 20 * PI";
+      "= 10 + 20 * PI\n"
+      "#            Test   ";
 
   arena_t arena = {0};
 

@@ -16,11 +16,14 @@
   fprintf(stderr, type ":%zu: " message "\n", cursor, SS_ARG(ss), arg)
 #define _PARSER_ERROR_SS(type, cursor, message, ss) \
   fprintf(stderr, type ":%zu: " message "\n", cursor, SS_ARG(ss))
+#define _PARSER_ERROR_SV(type, cursor, message, sv) \
+  fprintf(stderr, type ":%zu: " message "\n", cursor, SV_ARG(sv))
 #define G_ERROR(message) \
   fprintf(stderr, _G_ERROR_NAME ": %s\n", message)
 #define S_ERROR_EX(cursor, message, arg) _PARSER_ERROR_EX(_S_ERROR_NAME, cursor, message, arg)
 #define S_ERROR(cursor, message) _PARSER_ERROR(_S_ERROR_NAME, cursor, message)
 #define S_ERROR_SS(cursor, message, ss) _PARSER_ERROR_SS(_S_ERROR_NAME, cursor, message, ss)
+#define S_ERROR_SV(cursor, message, sv) _PARSER_ERROR_SV(_S_ERROR_NAME, cursor, message, sv)
 #define E_ERROR_EX_2(cursor, message, arg1, arg2) _PARSER_ERROR_EX_2(_E_ERROR_NAME, cursor, message, arg1, arg2)
 #define E_ERROR_EX(cursor, message, arg) _PARSER_ERROR_EX(_E_ERROR_NAME, cursor, message, arg)
 #define E_ERROR(cursor, message) _PARSER_ERROR(_E_ERROR_NAME, cursor, message)
@@ -1452,7 +1455,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
         break;
       }
 
-      S_ERROR(lex_current_cursor(lexer), "Expected an operator!");
+      S_ERROR_SV(lex_current_cursor(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
       *isError = true;
       return NULL;
     }
