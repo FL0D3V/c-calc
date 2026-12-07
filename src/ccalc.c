@@ -194,10 +194,8 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
 
   tokenizer_t tokenizer = tokenizer_execute_ss(arena, input);
   if (!tokenizer_is_valid(&tokenizer))
-  {
-    fprintf(stderr, "ERROR: Tokenization failed!\n");
     return;
-  }
+
   if (verbose)
   {
     tokenizer_print(&tokenizer);
@@ -206,10 +204,8 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
 
   lexer_t lexer = lexer_execute(arena, &tokenizer);
   if (!lex_is_valid(&lexer))
-  {
-    fprintf(stderr, "ERROR: Lexing failed!\n");
     return;
-  }
+
   if (verbose)
   {
     lexer_print(&lexer);
@@ -234,7 +230,6 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
   tokenizer_t tokenizer = tokenizer_execute_ss(arena, input);
   if (!tokenizer_is_valid(&tokenizer))
   {
-    fprintf(stderr, "ERROR: Tokenization failed!\n");
     arena_free(arena);
     return false;
   }
@@ -248,7 +243,6 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
   lexer_t lexer = lexer_execute(arena, &tokenizer);
   if (!lex_is_valid(&lexer))
   {
-    fprintf(stderr, "ERROR: Lexing failed!\n");
     arena_free(arena);
     return false;
   }
@@ -275,6 +269,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
 static bool load_file_into_string_slice(arena_t *arena, const char *fileName, string_slice_t *out)
 {
   string_view_t linkerFileView = {0};
+
   e_read_file_err_codes err = arena_read_file(arena, fileName, &linkerFileView);
   if (err != 0)
   {
@@ -441,26 +436,56 @@ defer:
   return evalResult;
 }
 
+typedef enum
+{
+  CLI_HELP,
+  CLI_SHOW,
+  CLI_SHOWEX,
+  CLI_EXIT,
+
+  CLI_ERROR,
+} e_cli_command_type;
+
 typedef struct
 {
+  const e_cli_command_type type;
   const char *name;
   const char *description;
 } cli_command_t;
 
 static cli_command_t cliCommands[] = {
     {
-        .name = "exit",
-        .description = "Exits the program",
+        .type = CLI_HELP,
+        .name = "help",
+        .description = "Show this help message.",
     },
     {
+        .type = CLI_SHOW,
         .name = "show",
-        .description = "Print all variables without values",
+        .description = "Print all variables without values.",
     },
     {
+        .type = CLI_SHOWEX,
         .name = "showex",
-        .description = "Print all variables with values",
+        .description = "Print all variables with values.",
+    },
+    {
+        .type = CLI_EXIT,
+        .name = "exit",
+        .description = "Exits the program.",
     },
 };
+
+e_cli_command_type cli_command_type_from_cstr(const char *cstr)
+{
+  for (size_t i = 0; i < ARRAY_LEN(cliCommands); ++i)
+  {
+    cli_command_t *command = &cliCommands[i];
+    if (strcmp(cstr, command->name) == 0)
+      return command->type;
+  }
+  return CLI_ERROR;
+}
 
 static void print_available_cli_commands()
 {
@@ -469,6 +494,7 @@ static void print_available_cli_commands()
   size_t maxWidth = max_cstr_len_from_arr_offset(cliCommands, arrLen, sizeof(cli_command_t), offsetof(cli_command_t, name));
 
   printf("Commands:\n");
+
   for (size_t i = 0; i < arrLen; ++i)
   {
     const cli_command_t *current = &cliCommands[i];
@@ -529,7 +555,7 @@ static bool cli_run(const command_t *self, const char *programName, int argc, ch
 
   printf("CCALC - CLI MODE\n");
   printf("Enter expressions and store variables.\n");
-  print_available_cli_commands(stdout);
+  print_available_cli_commands();
   printf("\n\n");
 
   arena_t arena = {0};
@@ -555,55 +581,73 @@ static bool cli_run(const command_t *self, const char *programName, int argc, ch
   {
     printf("\033[30m#>\033[0m ");
 
-    char *input = NULL;
-    size_t size = 0;
-    if (getline(&input, &size, stdin) == -1)
+    char *line = NULL;
+    size_t lineAllocSize = 0;
+
+    if (getline(&line, &lineAllocSize, stdin) == -1)
     {
       fprintf(stderr, "ERROR: Couldn't read the current line!\n");
-      free(input);
+      free(line);
       break;
     }
 
-    // Line needs to be stored in memory for referencing because the program only uses views into that string.
-    const char *currentLine = arena_strdup(&arena, input);
+    line[strcspn(line, "\n")] = '\0'; // Strip trailing newline
 
-    free(input);
+    bool shouldExit = false;
 
-    if (strncmp(currentLine, "exit", 4) == 0)
-      break;
-
-    if (strncmp(currentLine, "showex", 6) == 0)
+    switch (cli_command_type_from_cstr(line))
     {
-      print_variables(&arena, &vs, true, true, false);
+    case CLI_HELP:
+    {
+      print_available_cli_commands();
       continue;
     }
-
-    if (strncmp(currentLine, "show", 4) == 0)
+    case CLI_SHOW:
     {
       print_variables(&arena, &vs, false, true, false);
       continue;
     }
+    case CLI_SHOWEX:
+    {
+      print_variables(&arena, &vs, true, true, false);
+      continue;
+    }
+    case CLI_EXIT:
+    {
+      shouldExit = true;
+      break;
+    }
+    case CLI_ERROR:
+    default:
+      break;
+    }
+
+    if (shouldExit)
+    {
+      free(line);
+      break;
+    }
+
+    // Line needs to be stored in memory for referencing because the program only uses views into that string.
+    const char *currentLine = arena_strdup(&arena, line);
+
+    free(line); // Free's the input line buffer.
 
     tokenizer_t tokenizer = tokenizer_execute_cstr(&arena, currentLine);
     if (!tokenizer_is_valid(&tokenizer))
-    {
-      fprintf(stderr, "ERROR: Tokenization failed!\n");
       continue;
-    }
 
     lexer_t lexer = lexer_execute(&arena, &tokenizer);
     if (!lex_is_valid(&lexer))
-    {
-      fprintf(stderr, "ERROR: Lexing failed!\n");
       continue;
-    }
 
     size_t oldVarCount = vs.count;
+
     parser_t parser = parser_execute_ex(&arena, &lexer, &vs, false);
 
-    if (parser_contains_variables(&parser) && oldVarCount != vs.count)
+    if (parser_contains_variables(&parser) && vs.count != oldVarCount)
     {
-      printf("New variable stored!\n");
+      printf("New variable stored.\n");
       continue;
     }
 
@@ -611,9 +655,9 @@ static bool cli_run(const command_t *self, const char *programName, int argc, ch
       node_print_result(&arena, &vs, *parser.exprs.items);
   }
 
+defer:
   printf("Stopping program.\n");
 
-defer:
   arena_free(&arena);
   flag_c_free(c);
   return true;
@@ -1143,7 +1187,6 @@ static bool system_test_run(const command_t *self, const char *programName, int 
   tokenizer_t tokenizer = tokenizer_execute_cstr(&arena, input);
   if (tokenizer.isError)
   {
-    fprintf(stderr, "Tokenization failed!\n");
     arena_free(&arena);
     return false;
   }
@@ -1157,7 +1200,6 @@ static bool system_test_run(const command_t *self, const char *programName, int 
   lexer_t lexer = lexer_execute(&arena, &tokenizer);
   if (lexer.isError)
   {
-    fprintf(stderr, "Lexing failed!\n");
     arena_free(&arena);
     return false;
   }
