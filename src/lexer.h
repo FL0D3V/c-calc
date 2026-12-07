@@ -270,10 +270,22 @@ bool ss_is_math_constant(string_slice_t *ss)
   return ss_to_math_constant(ss) != MC_INVALID;
 }
 
+// TODO:
+// - Maybe "fmod(a, b)"
+// - Maybe "fabs(a)"
 typedef enum
 {
   FT_SQRT,
+  FT_CBRT,
+  FT_HYPOT,
   FT_EXP,
+  FT_EXP2,
+  FT_EXPM1,
+  FT_MIN,
+  FT_MAX,
+  FT_ROUND,
+  FT_FLOOR,
+  FT_CEIL,
 
   FT_SIN,
   FT_ASIN,
@@ -291,19 +303,25 @@ typedef enum
   FT_LN,
   FT_LOG10,
 
-  FT_MIN,
-  FT_MAX,
-
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 16, "Amount of function-types have changed");
+static_assert(FT_COUNT == 23, "Amount of function-types have changed");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
     [FT_SQRT] = "sqrt",
+    [FT_CBRT] = "cbrt",
+    [FT_HYPOT] = "hypot",
     [FT_EXP] = "exp",
+    [FT_EXP2] = "exp2",
+    [FT_EXPM1] = "expm1",
+    [FT_MIN] = "min",
+    [FT_MAX] = "max",
+    [FT_ROUND] = "round",
+    [FT_FLOOR] = "floor",
+    [FT_CEIL] = "ceil",
     // Sin
     [FT_SIN] = "sin",
     [FT_ASIN] = "asin",
@@ -320,15 +338,21 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     // Log
     [FT_LN] = "ln",
     [FT_LOG10] = "log10",
-    // Checks
-    [FT_MIN] = "min",
-    [FT_MAX] = "max",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
     // Other
     [FT_SQRT] = "Square-Root",
+    [FT_CBRT] = "3rd Square-Root",
+    [FT_HYPOT] = "Hypotenuse(x, y)",
     [FT_EXP] = "EN^x",
+    [FT_EXP2] = "2^x",
+    [FT_EXPM1] = "EN^x-1",
+    [FT_MIN] = "Minimum",
+    [FT_MAX] = "Maximum",
+    [FT_ROUND] = "Round",
+    [FT_FLOOR] = "Floor",
+    [FT_CEIL] = "Ceil",
     // Sin
     [FT_SIN] = "Sinus",
     [FT_ASIN] = "Arcus-Sinus",
@@ -345,15 +369,21 @@ const char *functionTypeNames[FT_COUNT] = {
     // Log
     [FT_LN] = "Natural-Logarithm",
     [FT_LOG10] = "Logarithm",
-    // Checks
-    [FT_MIN] = "Minimum",
-    [FT_MAX] = "Maximum",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
     // Other
     [FT_SQRT] = "Returns the square root of x.",
-    [FT_EXP] = "Returns the value of e raised to the x'th power.",
+    [FT_CBRT] = "Returns the 3rd square root of x.",
+    [FT_HYPOT] = "Returns the save hypotenuse of x and y.",
+    [FT_EXP] = "Returns the value of EN raised to the x'th power.",
+    [FT_EXP2] = "Returns the value of 2 raised to the power of x.",
+    [FT_EXPM1] = "Returns EN raised to the power x minus one: EN^x-1. Could have higher accuracy with small values then: exp(x) - 1.",
+    [FT_MIN] = "Returns the smallest value of the two.",
+    [FT_MAX] = "Returns the highest value of the two.",
+    [FT_ROUND] = "Round to nearest, half away from zero.",
+    [FT_FLOOR] = "Takes a real number x and returns the greatest integer less than or equal to x.",
+    [FT_CEIL] = "Maps a real number x to the smallest integer greater than or equal to x.",
     // Sin
     [FT_SIN] = "Returns the sine of a radian angle x.",
     [FT_ASIN] = "Returns the arc sine of x in radians.",
@@ -371,9 +401,6 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     // Log
     [FT_LN] = "Returns the natural logarithm (base-e logarithm) of x.",
     [FT_LOG10] = "Returns the common logarithm (base-10 logarithm) of x.",
-    // Checks
-    [FT_MIN] = "Returns the smallest value of the two.",
-    [FT_MAX] = "Returns the highest value of the two.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)

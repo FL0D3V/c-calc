@@ -1996,6 +1996,42 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
       return NULL;
     return node_constant(arena, cursor, node_constant_value(sqrt(value)));
   }
+  case FT_CBRT:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(cbrt(value)));
+  }
+  case FT_HYPOT:
+  {
+    if (args->count != 2)
+    {
+      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg1)
+      return NULL;
+    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!arg2)
+      return NULL;
+    double value1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
+    if (isError)
+      return NULL;
+    double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(hypot(value1, value2)));
+  }
   case FT_EXP:
   {
     if (args->count != 1)
@@ -2010,6 +2046,123 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     if (isError)
       return NULL;
     return node_constant(arena, cursor, node_constant_value(exp(value)));
+  }
+  case FT_EXP2:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(exp2(value)));
+  }
+  case FT_EXPM1:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(expm1(value)));
+  }
+  case FT_MIN:
+  {
+    if (args->count != 2)
+    {
+      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg1)
+      return NULL;
+    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!arg2)
+      return NULL;
+    double value1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
+    if (isError)
+      return NULL;
+    double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(min(value1, value2)));
+  }
+  case FT_MAX:
+  {
+    if (args->count != 2)
+    {
+      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg1)
+      return NULL;
+    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!arg2)
+      return NULL;
+    double value1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
+    if (isError)
+      return NULL;
+    double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(max(value1, value2)));
+  }
+  case FT_ROUND:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(round(value)));
+  }
+  case FT_FLOOR:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(floor(value)));
+  }
+  case FT_CEIL:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    return node_constant(arena, cursor, node_constant_value(ceil(value)));
   }
   case FT_SIN:
   {
@@ -2197,48 +2350,6 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
       return NULL;
     return node_constant(arena, cursor, node_constant_value(log10(value)));
   }
-  case FT_MIN:
-  {
-    if (args->count != 2)
-    {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg1)
-      return NULL;
-    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
-    if (!arg2)
-      return NULL;
-    double value1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
-    if (isError)
-      return NULL;
-    double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
-    if (isError)
-      return NULL;
-    return node_constant(arena, cursor, node_constant_value(min(value1, value2)));
-  }
-  case FT_MAX:
-  {
-    if (args->count != 2)
-    {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg1)
-      return NULL;
-    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
-    if (!arg2)
-      return NULL;
-    double value1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
-    if (isError)
-      return NULL;
-    double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
-    if (isError)
-      return NULL;
-    return node_constant(arena, cursor, node_constant_value(max(value1, value2)));
-  }
   case FT_COUNT:
   case FT_INVALID:
   default:
@@ -2265,7 +2376,6 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       return NULL;
     return node_constant(arena, expr->cursor, child->as.constant);
   }
-  break;
   case NT_CONSTANT:
   {
     // Will evaluate down to a constant value type.
