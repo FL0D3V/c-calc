@@ -36,8 +36,6 @@ void ss_init_ex(string_slice_t *slice, const char *src, size_t len)
 {
   _SS_ASSERT_SLICE_NOT_NULL(slice);
   assert(src && "'src' was NULL!");
-  assert(len > 0 && "'len' must be greater than 0!");
-
   *slice = (string_slice_t){
       .src = src,
       .len = len,
@@ -50,10 +48,13 @@ void ss_init(string_slice_t *slice, const char *src)
 {
   _SS_ASSERT_SLICE_NOT_NULL(slice);
   assert(src && "'src' was NULL!");
-  size_t len = strlen(src);
-  assert(len > 0 && "Length of 'src' was 0!");
+  ss_init_ex(slice, src, strlen(src));
+}
 
-  ss_init_ex(slice, src, len);
+bool ss_valid(string_slice_t *slice)
+{
+  _SS_ASSERT_SLICE_NOT_NULL(slice);
+  return slice->len > 0;
 }
 
 bool ss_in_range(string_slice_t *slice)

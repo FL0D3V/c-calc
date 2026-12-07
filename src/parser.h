@@ -3,9 +3,9 @@
 
 #include "lexer.h"
 
-#define _G_ERROR_NAME "ERROR"
-#define _S_ERROR_NAME "SEMANTIC-ERROR"
-#define _E_ERROR_NAME "EVALUATION-ERROR"
+#define _G_ERROR_NAME "\033[31mERROR\033[0m"
+#define _S_ERROR_NAME "\033[31mSEMANTIC-ERROR\033[0m"
+#define _E_ERROR_NAME "\033[31mEVALUATION-ERROR\033[0m"
 #define _PARSER_ERROR_EX_2(type, cursor, message, arg1, arg2) \
   fprintf(stderr, type ":%zu: " message "\n", cursor, arg1, arg2)
 #define _PARSER_ERROR_EX(type, cursor, message, arg) \
@@ -1434,13 +1434,9 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
   if (*isError || lex_at_end(lexer))
     return NULL;
 
-  // printf("START(%zu):\t\t\t\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), *stackSize, minPrecedence);
-
   node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
   if (!lhs || *isError)
     return NULL;
-
-  // printf("LEFT-DONE(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, minPrecedence);
 
   while (!lex_at_end(lexer))
   {
@@ -1450,10 +1446,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
     {
       // The specific primary function should handle that token
       if (*stackSize != 0)
-      {
-        // printf("STACK-END(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, minPrecedence);
         break;
-      }
 
       S_ERROR_SV(lex_current_cursor(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
       *isError = true;
@@ -1462,15 +1455,8 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
     e_operator_type opType = opTok->as.op;
 
-    // printf("CHECK(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], minPrecedence);
-
     if (operatorPrecedence[opType] < minPrecedence)
-    {
-      // printf("BREAK(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\tOP-PREC=%d,\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], operatorPrecedence[opType], minPrecedence);
       break;
-    }
-
-    e_precedence nextMinPrecedence = next_op_prec_by_type(opType);
 
     lex_seek(lexer);
 
@@ -1481,18 +1467,16 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
       return NULL;
     }
 
-    // printf("NEXT(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\tNEXT-PREC=%d,\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], nextMinPrecedence, minPrecedence);
-
-    node_t *rhs = try_parse_binop(arena, lexer, stackSize, nextMinPrecedence, isError);
+    node_t *rhs = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
     if (!rhs || *isError)
+    {
+      if (!*isError)
+        S_ERROR(lex_last_cursor(lexer), "Invalid expression!");
       return NULL;
-
-    // printf("RETURN(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\tOPERATOR=%c,\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, operatorTypeIdentifiers[opType], minPrecedence);
+    }
 
     lhs = node_binop(arena, opTok->cursor, opType, lhs, rhs);
   }
-
-  // printf("RET-EARLY(%zu):\tLHS-TYPE=%.08s,\tSTACK=%zu,\t\t\t\t\tMIN-PREC=%d\n", lex_current_cursor(lexer), nodeTypeNames[lhs->type], *stackSize, minPrecedence);
 
   return lhs;
 }
@@ -1686,8 +1670,8 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   if (*isError)
     return NULL;
 
-  if (!root)
-    G_ERROR("Parsing failed!");
+  // if (!root)
+  //   G_ERROR("Parsing failed!");
 
   return root;
 }
@@ -1728,8 +1712,8 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   if (*isError)
     return NULL;
 
-  if (!root)
-    G_ERROR("Parsing failed!");
+  // if (!root)
+  //   G_ERROR("Parsing failed!");
 
   token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
 

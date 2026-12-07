@@ -6,7 +6,7 @@
 #include <chelpers.h>
 #include <ctype.h>
 
-#define T_ERROR_NAME "TOKENIZATION-ERROR"
+#define T_ERROR_NAME "\033[31mTOKENIZATION-ERROR\033[0m"
 #define T_ERROR_NO_INPUT_GIVEN() \
   fprintf(stderr, T_ERROR_NAME ": No input given!\n")
 #define T_ERROR_TOKENIZATION_FAILED(cursor, c) \
@@ -14,7 +14,7 @@
 #define T_ERROR_GIVEN_TOKENIZER_INVALID() \
   fprintf(stderr, T_ERROR_NAME ": Can't print the tokenizer because an error happend!\n")
 
-#define L_ERROR_NAME "LEXING-ERROR"
+#define L_ERROR_NAME "\033[31mLEXING-ERROR\033[0m"
 #define L_ERROR_INVALID_LITERAL(cursor, tok) \
   fprintf(stderr, L_ERROR_NAME ":%zu: '" SS_FMT "' is an invalid literal value!\n", (cursor), SS_ARG(&tok->value))
 #define L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(cursor, tok) \
@@ -891,6 +891,13 @@ static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, strin
   ASSERT_NULL(tokenizer);
   ASSERT_NULL(ss);
 
+  if (!ss_valid(ss))
+  {
+    T_ERROR_NO_INPUT_GIVEN();
+    tokenizer->isError = true;
+    return;
+  }
+
   while (ss_in_range(ss))
   {
     // Filters excessive new-line's (only one new-line in a row)
@@ -922,13 +929,6 @@ tokenizer_t tokenizer_execute_ss(arena_t *arena, string_slice_t *ss)
 
   tokenizer_t tokenizer = {0};
 
-  if (!ss->src || ss->len == 0)
-  {
-    T_ERROR_NO_INPUT_GIVEN();
-    tokenizer.isError = true;
-    return tokenizer;
-  }
-
   tokenizer_execute_base(arena, &tokenizer, ss);
 
   return tokenizer;
@@ -940,13 +940,6 @@ tokenizer_t tokenizer_execute_cstr(arena_t *arena, const char *input)
   ASSERT_NULL(input);
 
   tokenizer_t tokenizer = {0};
-
-  if (!input || !strlen(input))
-  {
-    T_ERROR_NO_INPUT_GIVEN();
-    tokenizer.isError = true;
-    return tokenizer;
-  }
 
   string_slice_t ss = {0};
   ss_init(&ss, input);
@@ -1018,7 +1011,7 @@ typedef enum
   TT_EOL,
   // End of file
   TT_EOF,
-  // Count of all token types.
+
   TT_COUNT
 } e_token_type;
 
