@@ -110,7 +110,7 @@ const char *operatorTypeNames[OP_COUNT] = {
     [OP_SUB] = "minus",
     [OP_MUL] = "multiply",
     [OP_DIV] = "divide",
-    [OP_POW] = "pow",
+    [OP_POW] = "power",
 };
 
 e_operator_type char_to_operator_type(const char c)
@@ -644,15 +644,31 @@ typedef struct
   size_t col;
 } line_pos_t;
 
+line_pos_t line_pos_copy(line_pos_t *pos)
+{
+  ASSERT_NULL(pos);
+  return (line_pos_t){
+      .cursor = pos->cursor,
+      .row = pos->row,
+      .col = pos->col,
+  };
+}
+
+line_pos_t line_pos_next(line_pos_t *pos)
+{
+  ASSERT_NULL(pos);
+  line_pos_t newPos = line_pos_copy(pos);
+  newPos.cursor++;
+  newPos.col++;
+  return newPos;
+}
+
 typedef struct
 {
   e_in_tok_type type;
   string_slice_t value;
-  // TODO: Maybe remove when line pos is implemented
-  size_t cursor;
-
-  // TODO: Add a line position to the token. This will be used for error messages.
-  // line_pos_t pos;
+  // TODO: Implement line position. This will be used for error messages.
+  line_pos_t pos;
 } input_token_t;
 
 bool in_tok_is(input_token_t *token, e_in_tok_type type)
@@ -702,9 +718,16 @@ void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value,
   string_slice_t ss = {0};
   ss_init_ex(&ss, value, length);
 
+  // TODO: Implement line position.
+  line_pos_t pos = {
+      .cursor = cursor,
+      .row = 0,
+      .col = 0,
+  };
+
   input_token_t token = {
       .type = type,
-      .cursor = cursor,
+      .pos = pos,
       .value = ss,
   };
 
@@ -1040,7 +1063,7 @@ typedef union
 typedef struct
 {
   e_token_type type;
-  size_t cursor;
+  line_pos_t pos;
   u_token_as as;
   string_view_t in;
 } token_t;
@@ -1064,12 +1087,13 @@ static void lexer_append(arena_t *arena, lexer_t *lexer, token_t token)
   arena_da_append(arena, lexer, token);
 }
 
-static token_t base_token(e_token_type type, size_t cursor, input_token_t *currTok)
+static token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
 {
   string_view_t view = currTok != NULL ? string_view_new(ss_get_current_ptr(&currTok->value), currTok->value.len) : string_view_new(NULL, 0);
+
   return (token_t){
       .type = type,
-      .cursor = cursor,
+      .pos = pos,
       .in = view,
   };
 }
@@ -1077,7 +1101,7 @@ static token_t base_token(e_token_type type, size_t cursor, input_token_t *currT
 static token_t token_number(double value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_NUMBER, currTok->cursor, currTok);
+  token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
   token.as.number = value;
   return token;
 }
@@ -1085,7 +1109,7 @@ static token_t token_number(double value, input_token_t *currTok)
 static token_t token_operator(e_operator_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_OPERATOR, currTok->cursor, currTok);
+  token_t token = base_token(TT_OPERATOR, currTok->pos, currTok);
   token.as.op = value;
   return token;
 }
@@ -1093,7 +1117,7 @@ static token_t token_operator(e_operator_type value, input_token_t *currTok)
 static token_t token_paren(e_paren_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_PAREN, currTok->cursor, currTok);
+  token_t token = base_token(TT_PAREN, currTok->pos, currTok);
   token.as.paren = value;
   return token;
 }
@@ -1101,7 +1125,7 @@ static token_t token_paren(e_paren_type value, input_token_t *currTok)
 static token_t token_literal(e_common_literal_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_LITERAL, currTok->cursor, currTok);
+  token_t token = base_token(TT_LITERAL, currTok->pos, currTok);
   token.as.literal = value;
   return token;
 }
@@ -1109,7 +1133,7 @@ static token_t token_literal(e_common_literal_type value, input_token_t *currTok
 static token_t token_symbol(string_slice_t value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_SYMBOL, currTok->cursor, currTok);
+  token_t token = base_token(TT_SYMBOL, currTok->pos, currTok);
   token.as.symbol = value;
   return token;
 }
@@ -1117,12 +1141,12 @@ static token_t token_symbol(string_slice_t value, input_token_t *currTok)
 static token_t token_eol(input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  return base_token(TT_EOL, currTok->cursor, currTok);
+  return base_token(TT_EOL, currTok->pos, currTok);
 }
 
-static token_t token_eof(size_t cursor)
+static token_t token_eof(line_pos_t pos)
 {
-  return base_token(TT_EOF, cursor, NULL);
+  return base_token(TT_EOF, pos, NULL);
 }
 
 // Token checks
@@ -1251,7 +1275,7 @@ size_t lex_current_cursor(lexer_t *lexer)
 {
   assert(lexer);
   assert(lex_is_valid(lexer));
-  return lex_current(lexer)->cursor;
+  return lex_current(lexer)->pos.cursor;
 }
 
 size_t lex_last_cursor(lexer_t *lexer)
@@ -1259,7 +1283,7 @@ size_t lex_last_cursor(lexer_t *lexer)
   assert(lexer);
   assert(lex_is_valid(lexer));
   size_t pos = lex_current_pos(lexer);
-  return pos == 0 ? 0 : lex_at(lexer, pos - 1)->cursor;
+  return pos == 0 ? 0 : lex_at(lexer, pos - 1)->pos.cursor;
 }
 
 void lex_pos_to(lexer_t *lexer, size_t pos)
@@ -1551,7 +1575,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       }
       else
       {
-        L_ERROR_INVALID_LITERAL(currentToken->cursor, currentToken);
+        L_ERROR_INVALID_LITERAL(currentToken->pos.cursor, currentToken);
         lexer.isError = true;
       }
     }
@@ -1565,7 +1589,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     case IT_NUMBER:
     {
       number_res_t numRes = cstr_to_number_ex(ss_get_current_ptr(&currentToken->value), currentToken->value.len, false);
-      size_t errCursor = currentToken->cursor + numRes.cursor;
+      size_t errCursor = currentToken->pos.cursor + numRes.cursor;
       switch (numRes.errorCode)
       {
       case NCR_VALID:
@@ -1611,11 +1635,11 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
   }
 
   // Add the eof token at the end. If the tokenizer is empty, it will be the only token.
-  size_t endCursor = 0;
+  line_pos_t eofPos = {0};
   if (currentToken)
-    endCursor = currentToken->cursor + 1;
+    eofPos = line_pos_next(&currentToken->pos);
 
-  lexer_append(arena, &lexer, token_eof(endCursor));
+  lexer_append(arena, &lexer, token_eof(eofPos));
 
   return lexer;
 }

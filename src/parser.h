@@ -1014,7 +1014,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->cursor))
+  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos.cursor))
   {
     *isError = true;
     return false;
@@ -1120,7 +1120,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
       token_t *currTok = lex_current(lexer);
 
       // Check if function argument is already used.
-      if (!func_arg_name_valid(vs, &varNameTok->as.symbol, &funcArgs, &currTok->as.symbol, currTok->cursor))
+      if (!func_arg_name_valid(vs, &varNameTok->as.symbol, &funcArgs, &currTok->as.symbol, currTok->pos.cursor))
         return false;
 
       // Add the argument if valid.
@@ -1199,7 +1199,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->cursor))
+  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos.cursor))
   {
     *isError = true;
     return false;
@@ -1331,7 +1331,7 @@ static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
 
   lex_seek(lexer);
 
-  return node_constant(arena, token->cursor, constant);
+  return node_constant(arena, token->pos.cursor, constant);
 }
 
 static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1386,7 +1386,7 @@ static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize
   if (!child || *isError)
     return NULL;
 
-  return node_unary(arena, token->cursor, type, child);
+  return node_unary(arena, token->pos.cursor, type, child);
 }
 
 static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1475,7 +1475,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
       return NULL;
     }
 
-    lhs = node_binop(arena, opTok->cursor, opType, lhs, rhs);
+    lhs = node_binop(arena, opTok->pos.cursor, opType, lhs, rhs);
   }
 
   return lhs;
@@ -1647,7 +1647,7 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
 
   lex_seek(lexer);
 
-  return node_func(arena, funcNameTok->cursor, function);
+  return node_func(arena, funcNameTok->pos.cursor, function);
 }
 
 // Example input: "10 * 5 + PI"
@@ -1719,8 +1719,8 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
 
   if (root)
   {
-    string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->cursor + headerEndTok->in.length - headerStartTok->cursor);
-    root = node_expr_header(arena, headerStartTok->cursor, input, root);
+    string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
+    root = node_expr_header(arena, headerStartTok->pos.cursor, input, root);
   }
 
   return root;
