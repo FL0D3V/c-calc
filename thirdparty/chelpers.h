@@ -284,6 +284,7 @@ number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOp
     current++;
   }
 
+  // TODO: Maybe change to big number!
   double number = 0.0;
 
   if (!cstr_to_number_base(cstr, len, &number))

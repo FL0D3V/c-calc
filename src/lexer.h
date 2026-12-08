@@ -7,22 +7,38 @@
 #include <ctype.h>
 
 #define T_ERROR_NAME "\033[31mTOKENIZATION-ERROR\033[0m"
-#define T_ERROR_NO_INPUT_GIVEN() \
-  fprintf(stderr, T_ERROR_NAME ": No input given!\n")
-#define T_ERROR_TOKENIZATION_FAILED(cursor, c) \
-  fprintf(stderr, T_ERROR_NAME ":%zu: Invalid character found: '%c'!\n", cursor, c)
 #define T_ERROR_GIVEN_TOKENIZER_INVALID() \
   fprintf(stderr, T_ERROR_NAME ": Can't print the tokenizer because an error happend!\n")
+#define T_ERROR_NO_INPUT_GIVEN() \
+  fprintf(stderr, T_ERROR_NAME ": No input given!\n")
+#define T_ERROR_INVALID_CHARACTER(linePos, c)               \
+  do                                                        \
+  {                                                         \
+    PRINT_LINE_POS_ERROR(stderr, linePos, T_ERROR_NAME);    \
+    fprintf(stderr, "Invalid character found: '%c'!\n", c); \
+  } while (0)
 
 #define L_ERROR_NAME "\033[31mLEXING-ERROR\033[0m"
-#define L_ERROR_INVALID_LITERAL(cursor, tok) \
-  fprintf(stderr, L_ERROR_NAME ":%zu: '" SS_FMT "' is an invalid literal value!\n", (cursor), SS_ARG(&tok->value))
-#define L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(cursor, tok) \
-  fprintf(stderr, L_ERROR_NAME ":%zu: A number can only contain 1 decimal point ('" SS_FMT "')!\n", (cursor), SS_ARG(&tok->value))
-#define L_ERROR_COMMA_AT_END(cursor, tok) \
-  fprintf(stderr, L_ERROR_NAME ":%zu: The comma in the number was at the end! ('" SS_FMT "')!\n", (cursor), SS_ARG(&tok->value))
 #define L_ERROR_GIVEN_LEXER_INVALID() \
   fprintf(stderr, L_ERROR_NAME ": Can't print the lexer because an error happend!\n")
+#define L_ERROR_INVALID_LITERAL(linePos, tok)                                            \
+  do                                                                                     \
+  {                                                                                      \
+    PRINT_LINE_POS_ERROR(stderr, linePos, L_ERROR_NAME);                                 \
+    fprintf(stderr, "'" SS_FMT "' is an invalid literal value!\n", SS_ARG(&tok->value)); \
+  } while (0)
+#define L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(linePos, tok)                                         \
+  do                                                                                                     \
+  {                                                                                                      \
+    PRINT_LINE_POS_ERROR(stderr, linePos, L_ERROR_NAME);                                                 \
+    fprintf(stderr, "A number can only contain 1 decimal point ('" SS_FMT "')!\n", SS_ARG(&tok->value)); \
+  } while (0)
+#define L_ERROR_COMMA_AT_END(linePos, tok)                                                             \
+  do                                                                                                   \
+  {                                                                                                    \
+    PRINT_LINE_POS_ERROR(stderr, linePos, L_ERROR_NAME);                                               \
+    fprintf(stderr, "The comma in the number was at the end! ('" SS_FMT "')!\n", SS_ARG(&tok->value)); \
+  } while (0)
 
 #define COMMENT_LITERAL '#'
 
@@ -681,21 +697,14 @@ input_token_t *tokenizer_at(tokenizer_t *tokenizer, size_t index)
   return &tokenizer->items[index];
 }
 
-void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value, size_t length, size_t cursor, e_in_tok_type type)
+void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value, size_t length, line_pos_t pos, e_in_tok_type type)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(tokenizer);
   ASSERT_NULL(value);
 
   string_slice_t ss = {0};
-  ss_init_ex(&ss, value, length);
-
-  // TODO: Implement line position.
-  line_pos_t pos = {
-      .cursor = cursor,
-      .row = 0,
-      .col = 0,
-  };
+  ss_init_ex(&ss, value, length, NULL);
 
   input_token_t token = {
       .type = type,
@@ -727,7 +736,7 @@ static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *token
 
   if (isNL)
   {
-    tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_pos(ss), IT_NEW_LINE);
+    tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_line_pos(ss), IT_NEW_LINE);
     ss_seek(ss);
   }
 
@@ -748,7 +757,7 @@ static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   if (ss_current_not(ss, COMMENT_LITERAL))
     return false;
 
-  size_t commendStartCursor = ss_current_pos(ss);
+  line_pos_t commendStartPos = ss_current_line_pos(ss);
 
   ss_seek(ss);
 
@@ -761,7 +770,7 @@ static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
 
   // First non space character after the comment start literal
   const char *startPtr = ss_get_current_ptr(ss);
-  size_t startPos = ss_current_pos(ss);
+  size_t startCursor = ss_current_cursor(ss);
 
   while (ss_in_range(ss) && !ss_is_new_line(ss) && isascii(ss_get_current(ss)))
     ss_seek(ss);
@@ -770,14 +779,14 @@ static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   if (ss_in_range(ss) && !isascii(ss_get_current(ss)))
     return false;
 
-  size_t length = ss_current_pos(ss) - startPos;
+  size_t length = ss_current_cursor(ss) - startCursor;
   if (length == 0) // If the comment was empty, ignore it and skip to the next token.
     return true;
 
   size_t endPos = ss_peek_back_to_first_non_space_char(ss);
-  length = endPos - startPos + 1;
+  length = endPos - startCursor + 1;
 
-  tokenizer_append(arena, tokenizer, startPtr, length, commendStartCursor, IT_COMMENT);
+  tokenizer_append(arena, tokenizer, startPtr, length, commendStartPos, IT_COMMENT);
 
   return true;
 }
@@ -792,7 +801,7 @@ static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeniz
   if (!tokenizer_is_valid(tokenizer))
     return false;
 
-  size_t numberStartCursor = ss_current_pos(ss);
+  line_pos_t numberStartPos = ss_current_line_pos(ss);
   const char *startPtr = ss_get_current_ptr(ss);
 
   while (ss_in_range(ss))
@@ -805,11 +814,11 @@ static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeniz
     ss_seek(ss);
   }
 
-  size_t length = ss_current_pos(ss) - numberStartCursor;
+  size_t length = ss_current_cursor(ss) - numberStartPos.cursor;
   if (length == 0)
     return false;
 
-  tokenizer_append(arena, tokenizer, startPtr, length, numberStartCursor, IT_NUMBER);
+  tokenizer_append(arena, tokenizer, startPtr, length, numberStartPos, IT_NUMBER);
 
   return true;
 }
@@ -825,7 +834,7 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
   if (!tokenizer_is_valid(tokenizer))
     return false;
 
-  size_t idStartCursor = ss_current_pos(ss);
+  line_pos_t idStartPos = ss_current_line_pos(ss);
   const char *currentPtr = ss_get_current_ptr(ss);
   bool seeked = false;
 
@@ -847,11 +856,11 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
     seeked = true;
   }
 
-  size_t length = ss_current_pos(ss) - idStartCursor;
+  size_t length = ss_current_cursor(ss) - idStartPos.cursor;
   if (length == 0)
     return false;
 
-  tokenizer_append(arena, tokenizer, currentPtr, length, idStartCursor, IT_ID);
+  tokenizer_append(arena, tokenizer, currentPtr, length, idStartPos, IT_ID);
 
   return true;
 }
@@ -873,7 +882,7 @@ static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
 
   if (isLiteral)
   {
-    tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_pos(ss), IT_LITERAL);
+    tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_line_pos(ss), IT_LITERAL);
     ss_seek(ss);
   }
 
@@ -911,7 +920,7 @@ static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, strin
     assert(ss_in_range(ss));
 
     // Error
-    T_ERROR_TOKENIZATION_FAILED(ss_current_pos(ss), ss_get_current(ss));
+    T_ERROR_INVALID_CHARACTER(ss_current_line_pos(ss), ss_get_current(ss));
     tokenizer->isError = true;
     break;
   }
@@ -937,7 +946,7 @@ tokenizer_t tokenizer_execute_cstr(arena_t *arena, const char *input)
   tokenizer_t tokenizer = {0};
 
   string_slice_t ss = {0};
-  ss_init(&ss, input);
+  ss_init(&ss, input, NULL);
 
   tokenizer_execute_base(arena, &tokenizer, &ss);
 
@@ -1249,6 +1258,14 @@ line_pos_t lex_current_line_pos(lexer_t *lexer)
   return lex_current(lexer)->pos;
 }
 
+line_pos_t lex_last_line_pos(lexer_t *lexer)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  size_t pos = lex_current_pos(lexer);
+  return (pos == 0 ? lex_at(lexer, pos) : lex_at(lexer, pos - 1))->pos;
+}
+
 // Returns the cursor of the current token from the input.
 size_t lex_current_cursor(lexer_t *lexer)
 {
@@ -1554,7 +1571,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       }
       else
       {
-        L_ERROR_INVALID_LITERAL(currentToken->pos.cursor, currentToken);
+        L_ERROR_INVALID_LITERAL(currentToken->pos, currentToken);
         lexer.isError = true;
       }
     }
@@ -1568,7 +1585,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     case IT_NUMBER:
     {
       number_res_t numRes = cstr_to_number_ex(ss_get_current_ptr(&currentToken->value), currentToken->value.len, false);
-      size_t errCursor = currentToken->pos.cursor + numRes.cursor;
+      line_pos_t errPos = add_cursor_to_line_pos(currentToken->pos, numRes.cursor);
       switch (numRes.errorCode)
       {
       case NCR_VALID:
@@ -1579,13 +1596,13 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       break;
       case NCR_TOO_MANY_COMMAS:
       {
-        L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(errCursor, currentToken);
+        L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(errPos, currentToken);
         lexer.isError = true;
       }
       break;
       case NCR_COMMA_AT_END:
       {
-        L_ERROR_COMMA_AT_END(errCursor, currentToken);
+        L_ERROR_COMMA_AT_END(errPos, currentToken);
         lexer.isError = true;
       }
       break;

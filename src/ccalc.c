@@ -277,7 +277,7 @@ static bool load_file_into_string_slice(arena_t *arena, const char *fileName, st
     return false;
   }
 
-  ss_init_ex(out, linkerFileView.value, linkerFileView.length);
+  ss_init_ex(out, linkerFileView.value, linkerFileView.length, fileName);
 
   return true;
 }
@@ -412,7 +412,7 @@ static bool math_run(const command_t *self, const char *programName, int argc, c
   // Just simple single line cli mode.
   if (input && !*exprFileName)
   {
-    ss_init(&inputString, input);
+    ss_init(&inputString, input, NULL);
     change_global_program_mode(GPM_SINGLE_CLI_EXPRESSION_ARG);
   }
 

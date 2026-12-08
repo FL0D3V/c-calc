@@ -13,14 +13,47 @@
 // TODO: Implement line position!
 typedef struct
 {
+  size_t row;
+  size_t col;
+} row_col_t;
+
+typedef struct
+{
+  const char *file_name;
   size_t cursor;
   size_t row;
   size_t col;
 } line_pos_t;
 
-line_pos_t line_pos_new(size_t cursor, size_t row, size_t col)
+line_pos_t add_cursor_to_line_pos(line_pos_t old, size_t cursor)
+{
+  old.cursor += cursor;
+  old.col += cursor;
+  return old;
+}
+
+#define PRINT_LINE_POS(stream, pos)                                            \
+  do                                                                           \
+  {                                                                            \
+    if ((pos).file_name)                                                       \
+      fprintf((stream), "%s:%zu:%zu:", (pos).file_name, (pos).row, (pos).col); \
+    else                                                                       \
+      fprintf((stream), "%zu:%zu:", (pos).row, (pos).col);                     \
+  } while (0)
+
+// FILENAME:ROW:COL: ERROR-TYPE: ERROR-MESSAGE
+// ROW:COL: ERROR-TYPE: ERROR-MESSAGE
+#define PRINT_LINE_POS_ERROR(stream, pos, errorType) \
+  do                                                 \
+  {                                                  \
+    PRINT_LINE_POS(stream, pos);                     \
+    fprintf(stream, " %s: ", errorType);             \
+  } while (0)
+
+line_pos_t line_pos_new(const char *fileName, size_t cursor, size_t row, size_t col)
 {
   return (line_pos_t){
+      .file_name = fileName,
       .cursor = cursor,
       .row = row,
       .col = col,
@@ -42,9 +75,11 @@ typedef struct
   uintptr_t start_ptr;
   uintptr_t current_ptr;
   size_t len;
+  row_col_t pos;
+  const char *file_name;
 } string_slice_t;
 
-#define ss_current_pos(slice) ((size_t)((slice)->current_ptr - (slice)->start_ptr))
+#define ss_current_cursor(slice) ((size_t)((slice)->current_ptr - (slice)->start_ptr))
 
 #define _SS_ASSERT_SLICE_NOT_NULL(slice) \
   assert((slice) && "Given string-slice reference was NULL!")
@@ -54,11 +89,11 @@ typedef struct
     _SS_ASSERT_SLICE_NOT_NULL(slice);               \
     assert(slice->len > 0 && "Not a valid input!"); \
   } while (0)
-#define _SS_IS_IN_RANGE(slice) (ss_current_pos(slice) < (slice)->len)
-#define _SS_IS_NEXT_IN_RANGE(slice) (ss_current_pos(slice) + 1 < (slice)->len)
-#define _SS_IS_PREV_IN_RANGE(slice) (ss_current_pos(slice) != 0)
+#define _SS_IS_IN_RANGE(slice) (ss_current_cursor(slice) < (slice)->len)
+#define _SS_IS_NEXT_IN_RANGE(slice) (ss_current_cursor(slice) + 1 < (slice)->len)
+#define _SS_IS_PREV_IN_RANGE(slice) (ss_current_cursor(slice) != 0)
 
-void ss_init_ex(string_slice_t *slice, const char *src, size_t len)
+void ss_init_ex(string_slice_t *slice, const char *src, size_t len, const char *fileName)
 {
   _SS_ASSERT_SLICE_NOT_NULL(slice);
   assert(src && "'src' was NULL!");
@@ -67,15 +102,33 @@ void ss_init_ex(string_slice_t *slice, const char *src, size_t len)
       .len = len,
       .start_ptr = (uintptr_t)src,
       .current_ptr = (uintptr_t)src,
+      .pos = {
+          .row = 1,
+          .col = 0,
+      },
+      .file_name = fileName,
   };
 }
 
-void ss_init(string_slice_t *slice, const char *src)
+void ss_init(string_slice_t *slice, const char *src, const char *fileName)
 {
   _SS_ASSERT_SLICE_NOT_NULL(slice);
   assert(src && "'src' was NULL!");
-  ss_init_ex(slice, src, strlen(src));
+  ss_init_ex(slice, src, strlen(src), fileName);
 }
+
+line_pos_t ss_current_line_pos_ex(string_slice_t *slice, const char *file, size_t line)
+{
+  _SS_ASSERT_IF_NOT_VALID(slice);
+  if (!_SS_IS_IN_RANGE(slice))
+  {
+    fprintf(stderr, "%s:%zu: Out of range!\n", file, line);
+    abort();
+  }
+  return line_pos_new(slice->file_name, ss_current_cursor(slice), slice->pos.row, slice->pos.col);
+}
+
+#define ss_current_line_pos(slice) ss_current_line_pos_ex((slice), __FILE__, __LINE__)
 
 bool ss_valid(string_slice_t *slice)
 {
@@ -115,6 +168,30 @@ const char *ss_get_current_ptr_ex(string_slice_t *slice, const char *file, size_
 
 #define ss_get_current_ptr(slice) ss_get_current_ptr_ex((slice), __FILE__, __LINE__)
 
+bool ss_current_is(string_slice_t *slice, char c)
+{
+  _SS_ASSERT_IF_NOT_VALID(slice);
+  return ss_get_current(slice) == c;
+}
+
+bool ss_current_not(string_slice_t *slice, char c)
+{
+  _SS_ASSERT_IF_NOT_VALID(slice);
+  return ss_get_current(slice) != c;
+}
+
+bool ss_is_space(string_slice_t *slice)
+{
+  _SS_ASSERT_IF_NOT_VALID(slice);
+  return isspace(ss_get_current(slice));
+}
+
+bool ss_is_new_line(string_slice_t *slice)
+{
+  _SS_ASSERT_IF_NOT_VALID(slice);
+  return ss_current_is(slice, '\n');
+}
+
 bool ss_can_peek(string_slice_t *slice)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
@@ -140,15 +217,20 @@ char ss_peek_ex(string_slice_t *slice, const char *file, size_t line)
 char ss_seek(string_slice_t *slice)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
-  return *((char *)(++slice->current_ptr));
-}
+  char c = *((char *)(++slice->current_ptr));
 
-// TODO: Rethink! Maybe use seek or revert seek to implement this function for easier internal cursor/line position tracking.
-void ss_pos_to(string_slice_t *slice, size_t pos)
-{
-  _SS_ASSERT_IF_NOT_VALID(slice);
-  assert(pos < slice->len && "Given position is out of range!");
-  slice->current_ptr = slice->start_ptr + pos;
+  if (!_SS_IS_IN_RANGE(slice))
+    return c;
+
+  if (ss_is_new_line(slice))
+  {
+    slice->pos.col = 0;
+    slice->pos.row++;
+  }
+  else
+    slice->pos.col++;
+
+  return c;
 }
 
 bool ss_can_revert(string_slice_t *slice)
@@ -161,34 +243,39 @@ bool ss_can_revert(string_slice_t *slice)
 char ss_revert_seek(string_slice_t *slice)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
+
+  if (_SS_IS_IN_RANGE(slice))
+  {
+    if (ss_is_new_line(slice))
+    {
+      slice->pos.col = 0;
+      slice->pos.row--;
+    }
+    else
+      slice->pos.col--;
+  }
+
   slice->current_ptr = slice->current_ptr > slice->start_ptr ? slice->current_ptr - 1 : slice->start_ptr;
   return *((char *)slice->current_ptr);
 }
 
-bool ss_current_is(string_slice_t *slice, char c)
+void ss_pos_to(string_slice_t *slice, size_t pos)
 {
   _SS_ASSERT_IF_NOT_VALID(slice);
-  return ss_get_current(slice) == c;
-}
+  assert(pos < slice->len && "Given position is out of range!");
 
-bool ss_current_not(string_slice_t *slice, char c)
-{
-  _SS_ASSERT_IF_NOT_VALID(slice);
-  return ss_get_current(slice) != c;
-}
+  size_t oldCursor = ss_current_cursor(slice);
 
-bool ss_is_space(string_slice_t *slice)
-{
-  _SS_ASSERT_IF_NOT_VALID(slice);
-  char current = ss_get_current(slice);
-  return isspace(current);
-}
+  if (oldCursor == pos)
+    return;
+  else if (oldCursor < pos)
+    for (; oldCursor < pos; ++oldCursor)
+      ss_seek(slice);
+  else
+    for (; oldCursor > pos; --oldCursor)
+      ss_revert_seek(slice);
 
-bool ss_is_new_line(string_slice_t *slice)
-{
-  _SS_ASSERT_IF_NOT_VALID(slice);
-  // TODO: Rethink!
-  return ss_current_is(slice, '\n') || ss_current_is(slice, '\r');
+  // slice->current_ptr = slice->start_ptr + pos;
 }
 
 // Returns the amount of spaces that were seeked over.
@@ -227,7 +314,7 @@ size_t ss_seek_extra_new_lines(string_slice_t *slice)
   _SS_ASSERT_IF_NOT_VALID(slice);
   size_t newLineCount = 0;
   size_t lastNewLinePos = 0;
-  size_t startPos = ss_current_pos(slice);
+  size_t startPos = ss_current_cursor(slice);
   while (ss_in_range(slice))
   {
     ss_seek_spaces_ex(slice, false);
@@ -235,7 +322,7 @@ size_t ss_seek_extra_new_lines(string_slice_t *slice)
     if (ss_in_range(slice) && ss_is_new_line(slice))
     {
       newLineCount++;
-      lastNewLinePos = ss_current_pos(slice);
+      lastNewLinePos = ss_current_cursor(slice);
       ss_seek(slice);
     }
     else
@@ -259,10 +346,10 @@ size_t ss_peek_back_to_first_non_space_char(string_slice_t *slice)
     shouldSeekAgain = true;
     ss_revert_seek(slice);
   }
-  size_t endCursor = ss_current_pos(slice);
+  size_t endCursor = ss_current_cursor(slice);
   while (ss_can_revert(slice) && ss_is_space(slice))
     ss_revert_seek(slice);
-  size_t endPos = ss_current_pos(slice);
+  size_t endPos = ss_current_cursor(slice);
   ss_pos_to(slice, endCursor);
   if (shouldSeekAgain)
     ss_seek(slice);

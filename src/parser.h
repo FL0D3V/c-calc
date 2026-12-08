@@ -3,32 +3,56 @@
 
 #include "lexer.h"
 
+#define _PARSER_ERROR_EX(type, linePos, message, arg) \
+  do                                                  \
+  {                                                   \
+    PRINT_LINE_POS_ERROR(stderr, linePos, type);      \
+    fprintf(stderr, message "\n", arg);               \
+  } while (0)
+
+#define _PARSER_ERROR(type, linePos, message)    \
+  do                                             \
+  {                                              \
+    PRINT_LINE_POS_ERROR(stderr, linePos, type); \
+    fprintf(stderr, "%s\n", message);            \
+  } while (0)
+
+#define _PARSER_ERROR_SS_2(type, linePos, message, ss, arg) \
+  do                                                        \
+  {                                                         \
+    PRINT_LINE_POS_ERROR(stderr, linePos, type);            \
+    fprintf(stderr, message "\n", SS_ARG(ss), arg);         \
+  } while (0)
+
+#define _PARSER_ERROR_SS(type, linePos, message, ss) \
+  do                                                 \
+  {                                                  \
+    PRINT_LINE_POS_ERROR(stderr, linePos, type);     \
+    fprintf(stderr, message "\n", SS_ARG(ss));       \
+  } while (0)
+
+#define _PARSER_ERROR_SV(type, linePos, message, sv) \
+  do                                                 \
+  {                                                  \
+    PRINT_LINE_POS_ERROR(stderr, linePos, type);     \
+    fprintf(stderr, message "\n", SV_ARG(sv));       \
+  } while (0)
+
 #define _G_ERROR_NAME "\033[31mERROR\033[0m"
-#define _S_ERROR_NAME "\033[31mSEMANTIC-ERROR\033[0m"
-#define _E_ERROR_NAME "\033[31mEVALUATION-ERROR\033[0m"
-#define _PARSER_ERROR_EX_2(type, cursor, message, arg1, arg2) \
-  fprintf(stderr, type ":%zu: " message "\n", cursor, arg1, arg2)
-#define _PARSER_ERROR_EX(type, cursor, message, arg) \
-  fprintf(stderr, type ":%zu: " message "\n", cursor, arg)
-#define _PARSER_ERROR(type, cursor, message) \
-  fprintf(stderr, type ":%zu: %s\n", cursor, message)
-#define _PARSER_ERROR_SS_2(type, cursor, message, ss, arg) \
-  fprintf(stderr, type ":%zu: " message "\n", cursor, SS_ARG(ss), arg)
-#define _PARSER_ERROR_SS(type, cursor, message, ss) \
-  fprintf(stderr, type ":%zu: " message "\n", cursor, SS_ARG(ss))
-#define _PARSER_ERROR_SV(type, cursor, message, sv) \
-  fprintf(stderr, type ":%zu: " message "\n", cursor, SV_ARG(sv))
 #define G_ERROR(message) \
   fprintf(stderr, _G_ERROR_NAME ": %s\n", message)
-#define S_ERROR_EX(cursor, message, arg) _PARSER_ERROR_EX(_S_ERROR_NAME, cursor, message, arg)
-#define S_ERROR(cursor, message) _PARSER_ERROR(_S_ERROR_NAME, cursor, message)
-#define S_ERROR_SS(cursor, message, ss) _PARSER_ERROR_SS(_S_ERROR_NAME, cursor, message, ss)
-#define S_ERROR_SV(cursor, message, sv) _PARSER_ERROR_SV(_S_ERROR_NAME, cursor, message, sv)
-#define E_ERROR_EX_2(cursor, message, arg1, arg2) _PARSER_ERROR_EX_2(_E_ERROR_NAME, cursor, message, arg1, arg2)
-#define E_ERROR_EX(cursor, message, arg) _PARSER_ERROR_EX(_E_ERROR_NAME, cursor, message, arg)
-#define E_ERROR(cursor, message) _PARSER_ERROR(_E_ERROR_NAME, cursor, message)
-#define E_ERROR_SS_2(cursor, message, ss, arg) _PARSER_ERROR_SS_2(_E_ERROR_NAME, cursor, message, ss, arg)
-#define E_ERROR_SS(cursor, message, ss) _PARSER_ERROR_SS(_E_ERROR_NAME, cursor, message, ss)
+
+#define _S_ERROR_NAME "\033[31mSEMANTIC-ERROR\033[0m"
+#define S_ERROR_EX(linePos, message, arg) _PARSER_ERROR_EX(_S_ERROR_NAME, linePos, message, arg)
+#define S_ERROR(linePos, message) _PARSER_ERROR(_S_ERROR_NAME, linePos, message)
+#define S_ERROR_SS(linePos, message, ss) _PARSER_ERROR_SS(_S_ERROR_NAME, linePos, message, ss)
+#define S_ERROR_SV(linePos, message, sv) _PARSER_ERROR_SV(_S_ERROR_NAME, linePos, message, sv)
+
+#define _E_ERROR_NAME "\033[31mEVALUATION-ERROR\033[0m"
+#define E_ERROR_EX(linePos, message, arg) _PARSER_ERROR_EX(_E_ERROR_NAME, linePos, message, arg)
+#define E_ERROR(linePos, message) _PARSER_ERROR(_E_ERROR_NAME, linePos, message)
+#define E_ERROR_SS_2(linePos, message, ss, arg) _PARSER_ERROR_SS_2(_E_ERROR_NAME, linePos, message, ss, arg)
+#define E_ERROR_SS(linePos, message, ss) _PARSER_ERROR_SS(_E_ERROR_NAME, linePos, message, ss)
 
 // TODO: Maybe remove!
 #define DEBUG_PRINT_TOK_EX_2(tok, idx, d) printf("DEPTH(%zu), TOKEN(%zu) = %s\n", d, idx, tokenTypeNames[(tok)->type])
@@ -498,7 +522,7 @@ static node_variable_t *vs_find_variable(node_variable_stack_t *vs, string_slice
 bool vs_variable_name_exists_ex(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, e_find_var_mode mode);
 bool vs_variable_name_exists(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName);
 
-static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, size_t cursor);
+static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, line_pos_t linePos);
 static string_slice_t *vs_get_variable_name(node_variable_t *variable);
 void vs_set_func_arg_expression(node_variable_stack_t *vs, string_slice_t *funcName, string_slice_t *argName, node_t *expression);
 void vs_set_func_args(node_variable_stack_t *vs, node_function_definition_t *varFuncDef, node_func_args_t *funcArgs);
@@ -738,24 +762,24 @@ bool vs_variable_name_exists(node_variable_stack_t *vs, string_slice_t *name, st
   return vs_variable_name_exists_ex(vs, name, funcName, FVM_ALL);
 }
 
-static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, size_t cursor)
+static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, line_pos_t linePos)
 {
   ASSERT_NULL(vs);
   ASSERT_NULL(name);
 
   if (vs_variable_name_exists(vs, name, funcName))
   {
-    S_ERROR_SS(cursor, "Variable '" SS_FMT "' already exists!", name);
+    S_ERROR_SS(linePos, "Variable '" SS_FMT "' already exists!", name);
     return false;
   }
   if (ss_is_math_constant(name))
   {
-    S_ERROR_SS(cursor, "Variable name '" SS_FMT "' overlaps with a buildin math-constant!", name);
+    S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin math-constant!", name);
     return false;
   }
   if (ss_is_function_type(name))
   {
-    S_ERROR_SS(cursor, "Variable name '" SS_FMT "' overlaps with a buildin function!", name);
+    S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin function!", name);
     return false;
   }
   return true;
@@ -989,7 +1013,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "After a variable assignment must be an expression!");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be an expression!");
     *isError = true;
     return false;
   }
@@ -998,7 +1022,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Invalid variable definition!");
+    S_ERROR(lex_current_line_pos(lexer), "Invalid variable definition!");
     *isError = true;
     return false;
   }
@@ -1009,13 +1033,13 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (!expression || *isError)
   {
-    S_ERROR(lex_current_cursor(lexer), "After a variable assignment must be a valid expression!");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be a valid expression!");
     *isError = true;
     return false;
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos.cursor))
+  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos))
   {
     *isError = true;
     return false;
@@ -1027,7 +1051,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
   return true;
 }
 
-static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcName, node_func_definition_args_t *funcArgs, string_slice_t *varName, size_t cursor)
+static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcName, node_func_definition_args_t *funcArgs, string_slice_t *varName, line_pos_t linePos)
 {
   ASSERT_NULL(vs);
   ASSERT_NULL(funcName);
@@ -1037,7 +1061,7 @@ static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcN
   // Checks if the name is the function name.
   if (ss_compare(varName, funcName))
   {
-    S_ERROR_SS(cursor, "Variable '" SS_FMT "' can't have the same name as the function definition!", varName);
+    S_ERROR_SS(linePos, "Variable '" SS_FMT "' can't have the same name as the function definition!", varName);
     return false;
   }
 
@@ -1046,13 +1070,13 @@ static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcN
   {
     if (ss_compare(varName, node_func_args_at(funcArgs, i)))
     {
-      S_ERROR_SS(cursor, "Variable '" SS_FMT "' already used in function definition!", varName);
+      S_ERROR_SS(linePos, "Variable '" SS_FMT "' already used in function definition!", varName);
       return false;
     }
   }
 
   // Checks if the name is in the variable stack or is a buildin constant or function.
-  if (!vs_check_variable_name_errors(vs, varName, NULL, cursor))
+  if (!vs_check_variable_name_errors(vs, varName, NULL, linePos))
     return false;
 
   return true;
@@ -1086,7 +1110,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected at least one function argument name!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument name!");
     *isError = true;
     return false;
   }
@@ -1100,14 +1124,14 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
     if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a name!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a name!");
       *isError = true;
       return false;
     }
 
     if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a name!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a name!");
       *isError = true;
       return false;
     }
@@ -1121,7 +1145,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
       token_t *currTok = lex_current(lexer);
 
       // Check if function argument is already used.
-      if (!func_arg_name_valid(vs, &varNameTok->as.symbol, &funcArgs, &currTok->as.symbol, currTok->pos.cursor))
+      if (!func_arg_name_valid(vs, &varNameTok->as.symbol, &funcArgs, &currTok->as.symbol, currTok->pos))
         return false;
 
       // Add the argument if valid.
@@ -1141,28 +1165,28 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected a name!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected a name!");
     *isError = true;
     return false;
   }
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected a closing paren, then an assignment and then an expression!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren, then an assignment and then an expression!");
     *isError = true;
     return false;
   }
 
   if (node_func_args_empty(&funcArgs))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected at least one function argument!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
     *isError = true;
     return false;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Invalid function definition! Expected at least an assignment and then an expression.");
+    S_ERROR(lex_current_line_pos(lexer), "Invalid function definition! Expected at least an assignment and then an expression.");
     *isError = true;
     return false;
   }
@@ -1174,7 +1198,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "After a variable assignment must be an expression!");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be an expression!");
     *isError = true;
     return false;
   }
@@ -1183,7 +1207,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Invalid variable definition!");
+    S_ERROR(lex_current_line_pos(lexer), "Invalid variable definition!");
     *isError = true;
     return false;
   }
@@ -1194,13 +1218,13 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (!expression || *isError)
   {
-    S_ERROR(lex_current_cursor(lexer), "After a variable assignment must be a valid expression");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be a valid expression");
     *isError = true;
     return false;
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos.cursor))
+  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos))
   {
     *isError = true;
     return false;
@@ -1361,14 +1385,14 @@ static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize
     if (token->as.op >= OP_COUNT)
       UNREACHABLE("Invalid operator-type!");
 
-    S_ERROR_EX(lex_current_cursor(lexer), "'%c' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
+    S_ERROR_EX(lex_current_line_pos(lexer), "'%c' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
     *isError = true;
     return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected an expression after a unary operator!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a unary operator!");
     *isError = true;
     return NULL;
   }
@@ -1377,7 +1401,7 @@ static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
   if (!lex_at_end(lexer) && lex_current_is(lexer, TT_OPERATOR))
   {
-    S_ERROR(lex_current_cursor(lexer), "Nested unary operators are not allowed!");
+    S_ERROR(lex_current_line_pos(lexer), "Nested unary operators are not allowed!");
     *isError = true;
     return NULL;
   }
@@ -1449,7 +1473,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
       if (*stackSize != 0)
         break;
 
-      S_ERROR_SV(lex_current_cursor(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
+      S_ERROR_SV(lex_current_line_pos(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
       *isError = true;
       return NULL;
     }
@@ -1463,7 +1487,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
     if (lex_at_end(lexer))
     {
-      S_ERROR(lex_last_cursor(lexer), "Expected an expression after the operator!");
+      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
       *isError = true;
       return NULL;
     }
@@ -1472,7 +1496,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
     if (!rhs || *isError)
     {
       if (!*isError)
-        S_ERROR(lex_last_cursor(lexer), "Invalid expression!");
+        S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
       return NULL;
     }
 
@@ -1500,7 +1524,7 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected an expression after an open paren!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after an open paren!");
     *isError = true;
     return NULL;
   }
@@ -1509,7 +1533,7 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected an expression after an open paren!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after an open paren!");
     *isError = true;
     return NULL;
   }
@@ -1520,14 +1544,14 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
   {
     *isError = true;
     --(*stackSize);
-    S_ERROR(lex_current_cursor(lexer), "Expected an expression!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression!");
     return NULL;
   }
   --(*stackSize);
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected a closing paren!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
     *isError = true;
     return NULL;
   }
@@ -1567,7 +1591,7 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected at least one function argument!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
     *isError = true;
     return NULL;
   }
@@ -1581,35 +1605,35 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
 
     if (lex_at_end(lexer))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a valid function!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a valid function!");
       *isError = true;
       return NULL;
     }
 
     if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a function argument!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
       return NULL;
     }
 
     if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a function argument!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
       return NULL;
     }
 
     if (lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN) && tok_is_specific_literal(lastTok, CLT_COMMA))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a function argument!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
       return NULL;
     }
 
     if (!lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN))
     {
-      S_ERROR(lex_current_cursor(lexer), "Expected a function argument!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
       return NULL;
     }
@@ -1620,7 +1644,7 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
     {
       *isError = true;
       --(*stackSize);
-      S_ERROR(lex_current_cursor(lexer), "Expected a valid expression as an argument!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression as an argument!");
       return NULL;
     }
     --(*stackSize);
@@ -1633,7 +1657,7 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected a closing paren!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
     *isError = true;
     return NULL;
   }
@@ -1689,14 +1713,14 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
 
   if (!lex_current_is_specific_literal(lexer, CLT_EQUALS))
   {
-    S_ERROR(lex_current_cursor(lexer), "First token must be an equals sign!");
+    S_ERROR(lex_current_line_pos(lexer), "First token must be an equals sign!");
     *isError = true;
     return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_cursor(lexer), "Expected an expression after the equals sign!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after the equals sign!");
     *isError = true;
     return NULL;
   }
@@ -1859,14 +1883,14 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
     if (!variable)
     {
       *isError = true;
-      E_ERROR_SS(node->pos.cursor, "Variable '" SS_FMT "' not found!", varName);
+      E_ERROR_SS(node->pos, "Variable '" SS_FMT "' not found!", varName);
       return 0;
     }
 
     if (vs_call_stack_name_exists(callStack, varName))
     {
       *isError = true;
-      E_ERROR_SS(node->pos.cursor, "Recursion in '" SS_FMT "' detected!", varName);
+      E_ERROR_SS(node->pos, "Recursion in '" SS_FMT "' detected!", varName);
       return 0;
     }
 
@@ -1933,7 +1957,7 @@ static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, line_po
   {
     if (right == 0)
     {
-      E_ERROR(rhs->pos.cursor, "Tried to divide by zero!");
+      E_ERROR(rhs->pos, "Tried to divide by zero!");
       return NULL;
     }
     return node_constant(arena, pos, node_constant_value(left / right));
@@ -1964,7 +1988,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -1979,7 +2003,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -1994,7 +2018,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2015,7 +2039,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2030,7 +2054,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2045,7 +2069,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2060,7 +2084,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2081,7 +2105,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2102,7 +2126,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2117,7 +2141,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2132,7 +2156,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2147,7 +2171,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2162,7 +2186,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2177,7 +2201,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2192,7 +2216,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2207,7 +2231,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2222,7 +2246,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2237,7 +2261,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2252,7 +2276,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2267,7 +2291,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2282,7 +2306,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2303,7 +2327,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2318,7 +2342,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2369,7 +2393,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
 
     if (unary->child && unary->child->type == NT_UNARY)
     {
-      E_ERROR(unary->child->pos.cursor, "Nested unary operator found!");
+      E_ERROR(unary->child->pos, "Nested unary operator found!");
       return NULL;
     }
 
@@ -2432,7 +2456,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       node_variable_t *variable = vs_find_variable_ex(vs, funcName, NULL, FVM_FUNC);
       if (!variable)
       {
-        E_ERROR_SS(expr->pos.cursor, "Variable '" SS_FMT "' not found!", funcName);
+        E_ERROR_SS(expr->pos, "Variable '" SS_FMT "' not found!", funcName);
         return NULL;
       }
 
@@ -2442,15 +2466,15 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       if (funcNode->args.count != varFuncDef->args.count)
       {
         if (varFuncDef->args.count == 1)
-          E_ERROR_SS_2(expr->pos.cursor, SS_FMT "() takes '%zu' argument!", &varFuncDef->name, varFuncDef->args.count);
+          E_ERROR_SS_2(expr->pos, SS_FMT "() takes '%zu' argument!", &varFuncDef->name, varFuncDef->args.count);
         else
-          E_ERROR_SS_2(expr->pos.cursor, SS_FMT "() takes '%zu' arguments!", &varFuncDef->name, varFuncDef->args.count);
+          E_ERROR_SS_2(expr->pos, SS_FMT "() takes '%zu' arguments!", &varFuncDef->name, varFuncDef->args.count);
         return NULL;
       }
 
       if (vs_call_stack_name_exists(callStack, funcName))
       {
-        E_ERROR_SS(expr->pos.cursor, "Recursion in '" SS_FMT "' detected!", funcName);
+        E_ERROR_SS(expr->pos, "Recursion in '" SS_FMT "' detected!", funcName);
         return NULL;
       }
 
