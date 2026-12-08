@@ -636,38 +636,10 @@ const char *inputTokenTypeNames[IT_COUNT] = {
     [IT_LITERAL] = "Literal",
 };
 
-// TODO: Rethink! Maybe put this into stringslice and let it handle the cursor position.
-typedef struct
-{
-  size_t cursor;
-  size_t row;
-  size_t col;
-} line_pos_t;
-
-line_pos_t line_pos_copy(line_pos_t *pos)
-{
-  ASSERT_NULL(pos);
-  return (line_pos_t){
-      .cursor = pos->cursor,
-      .row = pos->row,
-      .col = pos->col,
-  };
-}
-
-line_pos_t line_pos_next(line_pos_t *pos)
-{
-  ASSERT_NULL(pos);
-  line_pos_t newPos = line_pos_copy(pos);
-  newPos.cursor++;
-  newPos.col++;
-  return newPos;
-}
-
 typedef struct
 {
   e_in_tok_type type;
   string_slice_t value;
-  // TODO: Implement line position. This will be used for error messages.
   line_pos_t pos;
 } input_token_t;
 
@@ -1268,6 +1240,13 @@ size_t lex_current_pos(lexer_t *lexer)
   assert(lexer);
   assert(lex_is_valid(lexer));
   return lexer->pos;
+}
+
+line_pos_t lex_current_line_pos(lexer_t *lexer)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  return lex_current(lexer)->pos;
 }
 
 // Returns the cursor of the current token from the input.

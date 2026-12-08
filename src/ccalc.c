@@ -894,42 +894,42 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
   node_variable_stack_t varStack = {0};
 
   node_func_args_t test2ArgsList1 = {0};
-  node_t *test2ArgsList1Item1 = node_constant(&arena, 0, node_constant_value(10));
+  node_t *test2ArgsList1Item1 = node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10));
   node_func_args_append(&arena, &test2ArgsList1, test2ArgsList1Item1);
 
   node_func_args_t test3ArgsList1 = {0};
-  node_t *test3ArgsList1Item1 = node_binop(&arena, 0, OP_SUB,
-                                           node_constant(&arena, 0, node_constant_value(3.5)),
-                                           node_constant(&arena, 0, node_constant_buildin_const(MC_EULERS_NUMBER)));
+  node_t *test3ArgsList1Item1 = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_SUB,
+                                           node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(3.5)),
+                                           node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_buildin_const(MC_EULERS_NUMBER)));
   node_func_args_append(&arena, &test3ArgsList1, test3ArgsList1Item1);
 
   node_func_args_t test3ArgsList2 = {0};
-  node_t *test3ArgsList2Item1 = node_binop(&arena, 0, OP_MUL,
-                                           node_constant(&arena, 0, node_constant_value(44.23)),
-                                           node_binop(&arena, 0, OP_POW,
-                                                      node_constant(&arena, 0, node_constant_value(6.4)),
-                                                      node_constant(&arena, 0, node_constant_value(2.0))));
+  node_t *test3ArgsList2Item1 = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                           node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(44.23)),
+                                           node_binop(&arena, (line_pos_t){.cursor = 0}, OP_POW,
+                                                      node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(6.4)),
+                                                      node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2.0))));
   node_func_args_append(&arena, &test3ArgsList2, test3ArgsList2Item1);
 
   node_func_args_t test3ArgsList3 = {0};
-  node_t *test3ArgsList3Item1 = node_constant(&arena, 0, node_constant_value(10));
+  node_t *test3ArgsList3Item1 = node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10));
   node_func_args_append(&arena, &test3ArgsList3, test3ArgsList3Item1);
 
   node_func_args_t test3ArgsList4 = {0};
-  node_t *test3ArgsList4Item1 = node_binop(&arena, 0, OP_POW,
-                                           node_constant(&arena, 0, node_constant_value(5)),
-                                           node_constant(&arena, 0, node_constant_buildin_const(MC_EULERS_CONSTANT)));
+  node_t *test3ArgsList4Item1 = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_POW,
+                                           node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)),
+                                           node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_buildin_const(MC_EULERS_CONSTANT)));
   node_func_args_append(&arena, &test3ArgsList4, test3ArgsList4Item1);
 
   node_func_args_t test4ArgsList1 = {0};
-  node_t *test4ArgsList1Item1 = node_constant(&arena, 0, node_constant_value(4));
+  node_t *test4ArgsList1Item1 = node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(4));
   node_func_args_append(&arena, &test4ArgsList1, test4ArgsList1Item1);
 
   node_func_args_t test11ArgsList1 = {0};
-  node_t *test11ArgsList1Item1 = node_constant(&arena, 17, node_constant_value(2));
-  node_t *test11ArgsList1Item2 = node_binop(&arena, 0, OP_POW,
-                                            node_constant(&arena, 0, node_constant_value(5)),
-                                            node_constant(&arena, 0, node_constant_buildin_const(MC_EULERS_CONSTANT)));
+  node_t *test11ArgsList1Item1 = node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2));
+  node_t *test11ArgsList1Item2 = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_POW,
+                                            node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)),
+                                            node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_buildin_const(MC_EULERS_CONSTANT)));
   node_func_args_append(&arena, &test11ArgsList1, test11ArgsList1Item1);
   node_func_args_append(&arena, &test11ArgsList1, test11ArgsList1Item2);
 
@@ -938,42 +938,42 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
       {
           .input = "1 + 2 + (PI ^ 2) / 3",
           .expectedResult = 6.28986,
-          .expressionTree = node_binop(&arena, 0, OP_ADD,
-                                       node_constant(&arena, 0, node_constant_value(1)),
-                                       node_binop(&arena, 0, OP_ADD,
-                                                  node_constant(&arena, 0, node_constant_value(2)),
-                                                  node_binop(&arena, 0, OP_DIV,
-                                                             node_paren(&arena, 0,
-                                                                        node_binop(&arena, 0, OP_POW,
-                                                                                   node_constant(&arena, 0, node_constant_buildin_const(MC_PI)),
-                                                                                   node_constant(&arena, 0, node_constant_value(2)))),
-                                                             node_constant(&arena, 0, node_constant_value(3))))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(1)),
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)),
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                             node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                                        node_binop(&arena, (line_pos_t){.cursor = 0}, OP_POW,
+                                                                                   node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_buildin_const(MC_PI)),
+                                                                                   node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)))),
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(3))))),
       },
       // Test 2
       {
           .input = "100 + ln(10)",
           .expectedResult = 102.30258,
-          .expressionTree = node_binop(&arena, 3, OP_ADD,
-                                       node_constant(&arena, 0, node_constant_value(100)),
-                                       node_func(&arena, 4, node_func_buildin(FT_LN, test2ArgsList1))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(100)),
+                                       node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_LN, test2ArgsList1))),
       },
       // Test 3
       {
           .input = "100.53 + sqrt(3.5 - EN) + cos(44.23 * 6.4^2) / 8.3 + ln(10) - PI + ln(5^EC)",
           .expectedResult = 101.44295,
-          .expressionTree = node_binop(&arena, 0, OP_ADD,
-                                       node_binop(&arena, 0, OP_ADD,
-                                                  node_binop(&arena, 0, OP_ADD,
-                                                             node_constant(&arena, 0, node_constant_value(100.53)),
-                                                             node_func(&arena, 0, node_func_buildin(FT_SQRT, test3ArgsList1))),
-                                                  node_binop(&arena, 0, OP_DIV,
-                                                             node_func(&arena, 0, node_func_buildin(FT_COS, test3ArgsList2)),
-                                                             node_constant(&arena, 0, node_constant_value(8.3)))),
-                                       node_binop(&arena, 0, OP_ADD,
-                                                  node_binop(&arena, 0, OP_SUB,
-                                                             node_func(&arena, 0, node_func_buildin(FT_LN, test3ArgsList3)),
-                                                             node_constant(&arena, 0, node_constant_buildin_const(MC_PI))),
-                                                  node_func(&arena, 0, node_func_buildin(FT_LN, test3ArgsList4)))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(100.53)),
+                                                             node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_SQRT, test3ArgsList1))),
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                             node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_COS, test3ArgsList2)),
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(8.3)))),
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_SUB,
+                                                             node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_LN, test3ArgsList3)),
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_buildin_const(MC_PI))),
+                                                  node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_LN, test3ArgsList4)))),
       },
       // Test 4
       {
@@ -982,9 +982,9 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = 573.28058
           .input = "10.5 * exp(4)",
           .expectedResult = 573.28058,
-          .expressionTree = node_binop(&arena, 0, OP_MUL,
-                                       node_constant(&arena, 0, node_constant_value(10.5)),
-                                       node_func(&arena, 0, node_func_buildin(FT_EXP, test4ArgsList1))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10.5)),
+                                       node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_EXP, test4ArgsList1))),
       },
       // Test 5
       {
@@ -993,14 +993,14 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = ERR (Divide by Zero)
           .input = "10 + 5 / (5 * 0)",
           .shouldFail = true,
-          .expressionTree = node_binop(&arena, 3, OP_ADD,
-                                       node_constant(&arena, 0, node_constant_value(10)),
-                                       node_binop(&arena, 6, OP_DIV,
-                                                  node_constant(&arena, 4, node_constant_value(5)),
-                                                  node_paren(&arena, 8,
-                                                             node_binop(&arena, 10, OP_MUL,
-                                                                        node_constant(&arena, 9, node_constant_value(5)),
-                                                                        node_constant(&arena, 11, node_constant_value(0)))))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10)),
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)),
+                                                  node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                             node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)),
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(0)))))),
       },
       // Test 6
       {
@@ -1009,10 +1009,10 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = 0
           .input = "(5 * 0)",
           .expectedResult = 0,
-          .expressionTree = node_paren(&arena, 0,
-                                       node_binop(&arena, 3, OP_MUL,
-                                                  node_constant(&arena, 1, node_constant_value(5)),
-                                                  node_constant(&arena, 5, node_constant_value(0)))),
+          .expressionTree = node_paren(&arena, (line_pos_t){.cursor = 0},
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)),
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(0)))),
       },
       // Test 7
       {
@@ -1021,9 +1021,9 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = ERR (Divide by Zero)
           .input = "10 / 0",
           .shouldFail = true,
-          .expressionTree = node_binop(&arena, 2, OP_DIV,
-                                       node_constant(&arena, 0, node_constant_value(10)),
-                                       node_constant(&arena, 4, node_constant_value(0))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10)),
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(0))),
       },
       // Test 8
       {
@@ -1032,10 +1032,10 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = 2.5
           .input = "10 / (4)",
           .expectedResult = 2.5,
-          .expressionTree = node_binop(&arena, 3, OP_DIV,
-                                       node_constant(&arena, 0, node_constant_value(10)),
-                                       node_paren(&arena, 5,
-                                                  node_constant(&arena, 6, node_constant_value(4)))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10)),
+                                       node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(4)))),
       },
       // Test 9
       {
@@ -1044,14 +1044,14 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = 16
           .input = "(2 + 2) * 8 / 2",
           .expectedResult = 16.0,
-          .expressionTree = node_binop(&arena, 8, OP_DIV,
-                                       node_binop(&arena, 6, OP_MUL,
-                                                  node_paren(&arena, 1,
-                                                             node_binop(&arena, 3, OP_ADD,
-                                                                        node_constant(&arena, 2, node_constant_value(2)),
-                                                                        node_constant(&arena, 4, node_constant_value(2)))),
-                                                  node_constant(&arena, 2, node_constant_value(8))),
-                                       node_constant(&arena, 2, node_constant_value(2))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                                  node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                             node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)),
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)))),
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(8))),
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2))),
       },
       // Test 10
       {
@@ -1060,14 +1060,14 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = 16
           .input = "8 / 2 * (2 + 2)",
           .expectedResult = 16.0,
-          .expressionTree = node_binop(&arena, 4, OP_MUL,
-                                       node_binop(&arena, 2, OP_DIV,
-                                                  node_constant(&arena, 1, node_constant_value(8)),
-                                                  node_constant(&arena, 2, node_constant_value(2))),
-                                       node_paren(&arena, 5,
-                                                  node_binop(&arena, 7, OP_ADD,
-                                                             node_constant(&arena, 6, node_constant_value(2)),
-                                                             node_constant(&arena, 8, node_constant_value(2))))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(8)),
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2))),
+                                       node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)),
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2))))),
       },
       // Test 11
       {
@@ -1076,43 +1076,43 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
           // = 13.37107
           .input = "100 / (2 + 3) * atan2(2, 5^EC)",
           .expectedResult = 13.37107,
-          .expressionTree = node_binop(&arena, 10, OP_MUL,
-                                       node_binop(&arena, 4, OP_DIV,
-                                                  node_constant(&arena, 0, node_constant_value(100)),
-                                                  node_paren(&arena, 5,
-                                                             node_binop(&arena, 7, OP_ADD,
-                                                                        node_constant(&arena, 6, node_constant_value(2)),
-                                                                        node_constant(&arena, 8, node_constant_value(3))))),
-                                       node_func(&arena, 11, node_func_buildin(FT_ATAN2, test11ArgsList1))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(100)),
+                                                  node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                             node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)),
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(3))))),
+                                       node_func(&arena, (line_pos_t){.cursor = 0}, node_func_buildin(FT_ATAN2, test11ArgsList1))),
       },
       // Test 12
       {
           .input = "10 + 5 / 2",
           .expectedResult = 12.5,
-          .expressionTree = node_binop(&arena, 3, OP_ADD,
-                                       node_constant(&arena, 0, node_constant_value(10)),
-                                       node_binop(&arena, 7, OP_DIV,
-                                                  node_constant(&arena, 5, node_constant_value(5)),
-                                                  node_constant(&arena, 9, node_constant_value(2)))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(10)),
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)),
+                                                  node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)))),
       },
       // Test 13
       {
           .input = "3 + 4 * 2 / (1 - 5) ^ 2 ^ 3",
           .expectedResult = 3.00012,
-          .expressionTree = node_binop(&arena, 0, OP_ADD,
-                                       node_constant(&arena, 0, node_constant_value(3)),
-                                       node_binop(&arena, 0, OP_DIV,
-                                                  node_binop(&arena, 0, OP_MUL,
-                                                             node_constant(&arena, 0, node_constant_value(4)),
-                                                             node_constant(&arena, 0, node_constant_value(2))),
-                                                  node_binop(&arena, 0, OP_POW,
-                                                             node_paren(&arena, 0,
-                                                                        node_binop(&arena, 0, OP_SUB,
-                                                                                   node_constant(&arena, 0, node_constant_value(1)),
-                                                                                   node_constant(&arena, 0, node_constant_value(5)))),
-                                                             node_binop(&arena, 0, OP_POW,
-                                                                        node_constant(&arena, 0, node_constant_value(2)),
-                                                                        node_constant(&arena, 0, node_constant_value(3)))))),
+          .expressionTree = node_binop(&arena, (line_pos_t){.cursor = 0}, OP_ADD,
+                                       node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(3)),
+                                       node_binop(&arena, (line_pos_t){.cursor = 0}, OP_DIV,
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_MUL,
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(4)),
+                                                             node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2))),
+                                                  node_binop(&arena, (line_pos_t){.cursor = 0}, OP_POW,
+                                                             node_paren(&arena, (line_pos_t){.cursor = 0},
+                                                                        node_binop(&arena, (line_pos_t){.cursor = 0}, OP_SUB,
+                                                                                   node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(1)),
+                                                                                   node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(5)))),
+                                                             node_binop(&arena, (line_pos_t){.cursor = 0}, OP_POW,
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(2)),
+                                                                        node_constant(&arena, (line_pos_t){.cursor = 0}, node_constant_value(3)))))),
       },
   };
 

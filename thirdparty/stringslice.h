@@ -10,6 +10,32 @@
 #define SS_FMT "%.*s"
 #define SS_ARG(ss) (int)(ss)->len, (ss)->src
 
+// TODO: Implement line position!
+typedef struct
+{
+  size_t cursor;
+  size_t row;
+  size_t col;
+} line_pos_t;
+
+line_pos_t line_pos_new(size_t cursor, size_t row, size_t col)
+{
+  return (line_pos_t){
+      .cursor = cursor,
+      .row = row,
+      .col = col,
+  };
+}
+
+line_pos_t line_pos_next(line_pos_t *pos)
+{
+  ASSERT_NULL(pos);
+  line_pos_t newPos = *pos;
+  newPos.cursor++;
+  newPos.col++;
+  return newPos;
+}
+
 typedef struct
 {
   const char *src;

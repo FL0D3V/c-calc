@@ -212,11 +212,11 @@ typedef struct
 typedef union
 {
   node_expression_header_t exprHeader;
-  node_unary_t unary;
   node_const_t constant;
+  node_unary_t unary;
   node_binop_t binop;
-  node_func_t func;
   node_paren_t paren;
+  node_func_t func;
 } u_node_as;
 
 typedef enum
@@ -245,26 +245,27 @@ const char *nodeTypeNames[NT_COUNT] = {
 struct node
 {
   e_node_type type;
-  size_t cursor;
+  line_pos_t pos;
+  // size_t cursor;
   u_node_as as;
 };
 
-static node_t *base_node(arena_t *arena, size_t cursor, e_node_type type)
+static node_t *base_node(arena_t *arena, line_pos_t pos, e_node_type type)
 {
   ASSERT_NULL(arena);
   assert(type < NT_COUNT);
   node_t *newNode = (node_t *)arena_alloc(arena, sizeof(node_t));
   *newNode = (node_t){
       .type = type,
-      .cursor = cursor,
+      .pos = pos,
   };
   return newNode;
 }
 
-node_t *node_expr_header(arena_t *arena, size_t cursor, string_view_t input, node_t *child)
+node_t *node_expr_header(arena_t *arena, line_pos_t pos, string_view_t input, node_t *child)
 {
   ASSERT_NULL(arena);
-  node_t *node = base_node(arena, cursor, NT_EXPR_HEADER);
+  node_t *node = base_node(arena, pos, NT_EXPR_HEADER);
   node->as.exprHeader = (node_expression_header_t){
       .input = input,
       .child = child,
@@ -272,10 +273,10 @@ node_t *node_expr_header(arena_t *arena, size_t cursor, string_view_t input, nod
   return node;
 }
 
-node_t *node_unary(arena_t *arena, size_t cursor, e_node_unary_type type, node_t *child)
+node_t *node_unary(arena_t *arena, line_pos_t pos, e_node_unary_type type, node_t *child)
 {
   ASSERT_NULL(arena);
-  node_t *node = base_node(arena, cursor, NT_UNARY);
+  node_t *node = base_node(arena, pos, NT_UNARY);
   node->as.unary = (node_unary_t){
       .type = type,
       .child = child,
@@ -283,21 +284,21 @@ node_t *node_unary(arena_t *arena, size_t cursor, e_node_unary_type type, node_t
   return node;
 }
 
-node_t *node_constant(arena_t *arena, size_t cursor, node_const_t constant)
+node_t *node_constant(arena_t *arena, line_pos_t pos, node_const_t constant)
 {
   ASSERT_NULL(arena);
-  node_t *node = base_node(arena, cursor, NT_CONSTANT);
+  node_t *node = base_node(arena, pos, NT_CONSTANT);
   node->as.constant = constant;
   return node;
 }
 
-node_t *node_binop(arena_t *arena, size_t cursor, e_operator_type type, node_t *lhs, node_t *rhs)
+node_t *node_binop(arena_t *arena, line_pos_t pos, e_operator_type type, node_t *lhs, node_t *rhs)
 {
   ASSERT_NULL(arena);
   assert(type < OP_COUNT);
   ASSERT_NULL(lhs);
   ASSERT_NULL(rhs);
-  node_t *node = base_node(arena, cursor, NT_BINOP);
+  node_t *node = base_node(arena, pos, NT_BINOP);
   node->as.binop = (node_binop_t){
       .type = type,
       .lhs = lhs,
@@ -306,19 +307,19 @@ node_t *node_binop(arena_t *arena, size_t cursor, e_operator_type type, node_t *
   return node;
 }
 
-node_t *node_func(arena_t *arena, size_t cursor, node_func_t function)
+node_t *node_func(arena_t *arena, line_pos_t pos, node_func_t function)
 {
   ASSERT_NULL(arena);
-  node_t *node = base_node(arena, cursor, NT_FUNCTION);
+  node_t *node = base_node(arena, pos, NT_FUNCTION);
   node->as.func = function;
   return node;
 }
 
-node_t *node_paren(arena_t *arena, size_t cursor, node_t *child)
+node_t *node_paren(arena_t *arena, line_pos_t pos, node_t *child)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(child);
-  node_t *node = base_node(arena, cursor, NT_PAREN);
+  node_t *node = base_node(arena, pos, NT_PAREN);
   node->as.paren = (node_paren_t){
       .child = child,
   };
@@ -943,8 +944,8 @@ void print_parser(arena_t *arena, parser_t *parser, bool indented, bool showVari
 
 // Expression evaluation
 static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, node_t *node, vs_call_stack_t *callStack, bool *isError);
-static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, size_t cursor, node_t *lhs, node_t *rhs, e_operator_type op, vs_call_stack_t *callStack);
-static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, size_t cursor, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack);
+static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, line_pos_t pos, node_t *lhs, node_t *rhs, e_operator_type op, vs_call_stack_t *callStack);
+static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack);
 node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_call_stack_t *callStack);
 ast_eval_res_t ast_eval(arena_t *arena, node_variable_stack_t *vs, node_t *expr);
 
@@ -1331,7 +1332,7 @@ static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
 
   lex_seek(lexer);
 
-  return node_constant(arena, token->pos.cursor, constant);
+  return node_constant(arena, token->pos, constant);
 }
 
 static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1386,7 +1387,7 @@ static node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize
   if (!child || *isError)
     return NULL;
 
-  return node_unary(arena, token->pos.cursor, type, child);
+  return node_unary(arena, token->pos, type, child);
 }
 
 static node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1475,7 +1476,7 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
       return NULL;
     }
 
-    lhs = node_binop(arena, opTok->pos.cursor, opType, lhs, rhs);
+    lhs = node_binop(arena, opTok->pos, opType, lhs, rhs);
   }
 
   return lhs;
@@ -1495,7 +1496,7 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
   if (!lex_current_is_specific_paren(lexer, PT_OPAREN))
     return NULL;
 
-  size_t tokOParenCursor = lex_current_cursor(lexer);
+  token_t *tokOParen = lex_current(lexer);
 
   if (!lex_can_peek(lexer))
   {
@@ -1533,7 +1534,7 @@ static node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize
 
   lex_seek(lexer);
 
-  return node_paren(arena, tokOParenCursor, child);
+  return node_paren(arena, tokOParen->pos, child);
 }
 
 static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1647,7 +1648,7 @@ static node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize,
 
   lex_seek(lexer);
 
-  return node_func(arena, funcNameTok->pos.cursor, function);
+  return node_func(arena, funcNameTok->pos, function);
 }
 
 // Example input: "10 * 5 + PI"
@@ -1669,9 +1670,6 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
 
   if (*isError)
     return NULL;
-
-  // if (!root)
-  //   G_ERROR("Parsing failed!");
 
   return root;
 }
@@ -1712,15 +1710,12 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   if (*isError)
     return NULL;
 
-  // if (!root)
-  //   G_ERROR("Parsing failed!");
-
   token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
 
   if (root)
   {
     string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
-    root = node_expr_header(arena, headerStartTok->pos.cursor, input, root);
+    root = node_expr_header(arena, headerStartTok->pos, input, root);
   }
 
   return root;
@@ -1864,14 +1859,14 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
     if (!variable)
     {
       *isError = true;
-      E_ERROR_SS(node->cursor, "Variable '" SS_FMT "' not found!", varName);
+      E_ERROR_SS(node->pos.cursor, "Variable '" SS_FMT "' not found!", varName);
       return 0;
     }
 
     if (vs_call_stack_name_exists(callStack, varName))
     {
       *isError = true;
-      E_ERROR_SS(node->cursor, "Recursion in '" SS_FMT "' detected!", varName);
+      E_ERROR_SS(node->pos.cursor, "Recursion in '" SS_FMT "' detected!", varName);
       return 0;
     }
 
@@ -1902,7 +1897,7 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
   return result;
 }
 
-static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, size_t cursor, node_t *lhs, node_t *rhs, e_operator_type op, vs_call_stack_t *callStack)
+static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, line_pos_t pos, node_t *lhs, node_t *rhs, e_operator_type op, vs_call_stack_t *callStack)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(vs);
@@ -1924,28 +1919,28 @@ static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, size_t 
   {
   case OP_ADD:
   {
-    return node_constant(arena, cursor, node_constant_value(left + right));
+    return node_constant(arena, pos, node_constant_value(left + right));
   }
   case OP_SUB:
   {
-    return node_constant(arena, cursor, node_constant_value(left - right));
+    return node_constant(arena, pos, node_constant_value(left - right));
   }
   case OP_MUL:
   {
-    return node_constant(arena, cursor, node_constant_value(left * right));
+    return node_constant(arena, pos, node_constant_value(left * right));
   }
   case OP_DIV:
   {
     if (right == 0)
     {
-      E_ERROR(rhs->cursor, "Tried to divide by zero!");
+      E_ERROR(rhs->pos.cursor, "Tried to divide by zero!");
       return NULL;
     }
-    return node_constant(arena, cursor, node_constant_value(left / right));
+    return node_constant(arena, pos, node_constant_value(left / right));
   }
   case OP_POW:
   {
-    return node_constant(arena, cursor, node_constant_value(pow(left, right)));
+    return node_constant(arena, pos, node_constant_value(pow(left, right)));
   }
   case OP_COUNT:
   case OP_INVALID:
@@ -1954,7 +1949,7 @@ static node_t *ast_eval_binop(arena_t *arena, node_variable_stack_t *vs, size_t 
   }
 }
 
-static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, size_t cursor, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack)
+static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(vs);
@@ -1969,7 +1964,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -1978,13 +1973,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(sqrt(value)));
+    return node_constant(arena, pos, node_constant_value(sqrt(value)));
   }
   case FT_CBRT:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -1993,13 +1988,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(cbrt(value)));
+    return node_constant(arena, pos, node_constant_value(cbrt(value)));
   }
   case FT_HYPOT:
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2014,13 +2009,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(hypot(value1, value2)));
+    return node_constant(arena, pos, node_constant_value(hypot(value1, value2)));
   }
   case FT_EXP:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2029,13 +2024,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(exp(value)));
+    return node_constant(arena, pos, node_constant_value(exp(value)));
   }
   case FT_EXP2:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2044,13 +2039,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(exp2(value)));
+    return node_constant(arena, pos, node_constant_value(exp2(value)));
   }
   case FT_EXPM1:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2059,13 +2054,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(expm1(value)));
+    return node_constant(arena, pos, node_constant_value(expm1(value)));
   }
   case FT_MIN:
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2080,13 +2075,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(min(value1, value2)));
+    return node_constant(arena, pos, node_constant_value(min(value1, value2)));
   }
   case FT_MAX:
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2101,13 +2096,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(max(value1, value2)));
+    return node_constant(arena, pos, node_constant_value(max(value1, value2)));
   }
   case FT_ROUND:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2116,13 +2111,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(round(value)));
+    return node_constant(arena, pos, node_constant_value(round(value)));
   }
   case FT_FLOOR:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2131,13 +2126,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(floor(value)));
+    return node_constant(arena, pos, node_constant_value(floor(value)));
   }
   case FT_CEIL:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2146,13 +2141,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(ceil(value)));
+    return node_constant(arena, pos, node_constant_value(ceil(value)));
   }
   case FT_SIN:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2161,13 +2156,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(sin(value)));
+    return node_constant(arena, pos, node_constant_value(sin(value)));
   }
   case FT_ASIN:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2176,13 +2171,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(asin(value)));
+    return node_constant(arena, pos, node_constant_value(asin(value)));
   }
   case FT_SINH:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2191,13 +2186,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(sinh(value)));
+    return node_constant(arena, pos, node_constant_value(sinh(value)));
   }
   case FT_COS:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2206,13 +2201,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(cos(value)));
+    return node_constant(arena, pos, node_constant_value(cos(value)));
   }
   case FT_ACOS:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2221,13 +2216,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(acos(value)));
+    return node_constant(arena, pos, node_constant_value(acos(value)));
   }
   case FT_COSH:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2236,13 +2231,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(cosh(value)));
+    return node_constant(arena, pos, node_constant_value(cosh(value)));
   }
   case FT_TAN:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2251,13 +2246,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(tan(value)));
+    return node_constant(arena, pos, node_constant_value(tan(value)));
   }
   case FT_ATAN:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2266,13 +2261,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(atan(value)));
+    return node_constant(arena, pos, node_constant_value(atan(value)));
   }
   case FT_TANH:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2281,13 +2276,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(tanh(value)));
+    return node_constant(arena, pos, node_constant_value(tanh(value)));
   }
   case FT_ATAN2:
   {
     if (args->count != 2)
     {
-      E_ERROR_EX(cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2302,13 +2297,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(atan2(value1, value2)));
+    return node_constant(arena, pos, node_constant_value(atan2(value1, value2)));
   }
   case FT_LN:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2317,13 +2312,13 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(log(value)));
+    return node_constant(arena, pos, node_constant_value(log(value)));
   }
   case FT_LOG10:
   {
     if (args->count != 1)
     {
-      E_ERROR_EX(cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(pos.cursor, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
@@ -2332,7 +2327,7 @@ static node_t *ast_eval_buildin_func(arena_t *arena, node_variable_stack_t *vs, 
     double value = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, cursor, node_constant_value(log10(value)));
+    return node_constant(arena, pos, node_constant_value(log10(value)));
   }
   case FT_COUNT:
   case FT_INVALID:
@@ -2358,7 +2353,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
     node_t *child = ast_eval_ex(arena, vs, header->child, callStack);
     if (!child)
       return NULL;
-    return node_constant(arena, expr->cursor, child->as.constant);
+    return node_constant(arena, expr->pos, child->as.constant);
   }
   case NT_CONSTANT:
   {
@@ -2366,7 +2361,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
     double value = node_constant_to_value(arena, vs, expr, callStack, &isError);
     if (isError)
       return NULL;
-    return node_constant(arena, expr->cursor, node_constant_value(value));
+    return node_constant(arena, expr->pos, node_constant_value(value));
   }
   case NT_UNARY:
   {
@@ -2374,7 +2369,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
 
     if (unary->child && unary->child->type == NT_UNARY)
     {
-      E_ERROR(unary->child->cursor, "Nested unary operator found!");
+      E_ERROR(unary->child->pos.cursor, "Nested unary operator found!");
       return NULL;
     }
 
@@ -2403,7 +2398,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       UNREACHABLE("Invalid node-unary-type!");
     }
 
-    return node_constant(arena, expr->cursor, node_constant_value(value));
+    return node_constant(arena, expr->pos, node_constant_value(value));
   }
   case NT_BINOP:
   {
@@ -2417,7 +2412,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
     if (!rhs)
       return NULL;
 
-    return ast_eval_binop(arena, vs, expr->cursor, lhs, rhs, binop->type, callStack);
+    return ast_eval_binop(arena, vs, expr->pos, lhs, rhs, binop->type, callStack);
   }
   case NT_FUNCTION:
   {
@@ -2427,7 +2422,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
     {
     case FN_BUILDIN_FUNC:
     {
-      return ast_eval_buildin_func(arena, vs, expr->cursor, funcNode->as.buildinFunc, &funcNode->args, callStack);
+      return ast_eval_buildin_func(arena, vs, expr->pos, funcNode->as.buildinFunc, &funcNode->args, callStack);
     }
     case FN_VARIABLE:
     {
@@ -2437,7 +2432,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       node_variable_t *variable = vs_find_variable_ex(vs, funcName, NULL, FVM_FUNC);
       if (!variable)
       {
-        E_ERROR_SS(expr->cursor, "Variable '" SS_FMT "' not found!", funcName);
+        E_ERROR_SS(expr->pos.cursor, "Variable '" SS_FMT "' not found!", funcName);
         return NULL;
       }
 
@@ -2447,15 +2442,15 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       if (funcNode->args.count != varFuncDef->args.count)
       {
         if (varFuncDef->args.count == 1)
-          E_ERROR_SS_2(expr->cursor, SS_FMT "() takes '%zu' argument!", &varFuncDef->name, varFuncDef->args.count);
+          E_ERROR_SS_2(expr->pos.cursor, SS_FMT "() takes '%zu' argument!", &varFuncDef->name, varFuncDef->args.count);
         else
-          E_ERROR_SS_2(expr->cursor, SS_FMT "() takes '%zu' arguments!", &varFuncDef->name, varFuncDef->args.count);
+          E_ERROR_SS_2(expr->pos.cursor, SS_FMT "() takes '%zu' arguments!", &varFuncDef->name, varFuncDef->args.count);
         return NULL;
       }
 
       if (vs_call_stack_name_exists(callStack, funcName))
       {
-        E_ERROR_SS(expr->cursor, "Recursion in '" SS_FMT "' detected!", funcName);
+        E_ERROR_SS(expr->pos.cursor, "Recursion in '" SS_FMT "' detected!", funcName);
         return NULL;
       }
 
@@ -2474,7 +2469,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       if (isError)
         return NULL;
 
-      return node_constant(arena, expr->cursor, node_constant_value(result));
+      return node_constant(arena, expr->pos, node_constant_value(result));
     }
     case FN_COUNT:
     default:
@@ -2487,7 +2482,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
     node_t *child = ast_eval_ex(arena, vs, parenNode->child, callStack);
     if (!child)
       return NULL;
-    return node_constant(arena, expr->cursor, child->as.constant);
+    return node_constant(arena, expr->pos, child->as.constant);
   }
   case NT_COUNT:
   default:
