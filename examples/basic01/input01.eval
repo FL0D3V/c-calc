@@ -1,6 +1,6 @@
 # Used for checking if the program checks var-names against already existing internal constants and functions.
-#atan2(x,y,z) = test * 20 * x + 10 * y - 5 * z
-#PI = test * 20
+atan2(x,y,z) = test * 20 * x + 10 * y - 5 * z
+PI = test * 20
 
 #      This is a comment!     
 test = 2 * 5 + a
@@ -21,7 +21,7 @@ testFunc(s) = 10 + PI + s
 = 4 * 3 - EC
 
 # This expression checks if the program catches recursive var calls.
-= 10 - func(10, PI, a + 10)
+= 10 - func(10, PI, a * 10)
 
 recursiveCheck(x, y) = 2 * x - y
 

@@ -769,7 +769,7 @@ static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slic
 
   if (vs_variable_name_exists(vs, name, funcName))
   {
-    S_ERROR_SS(linePos, "Variable '" SS_FMT "' already exists!", name);
+    S_ERROR_SS(linePos, "Variable '" SS_FMT "' exists already!", name);
     return false;
   }
   if (ss_is_math_constant(name))

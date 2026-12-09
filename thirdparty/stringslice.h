@@ -104,7 +104,7 @@ void ss_init_ex(string_slice_t *slice, const char *src, size_t len, const char *
       .current_ptr = (uintptr_t)src,
       .pos = {
           .row = 1,
-          .col = 0,
+          .col = 1,
       },
       .file_name = fileName,
   };
@@ -274,8 +274,6 @@ void ss_pos_to(string_slice_t *slice, size_t pos)
   else
     for (; oldCursor > pos; --oldCursor)
       ss_revert_seek(slice);
-
-  // slice->current_ptr = slice->start_ptr + pos;
 }
 
 // Returns the amount of spaces that were seeked over.

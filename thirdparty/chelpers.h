@@ -111,9 +111,9 @@ size_t max_cstr_len_from_arr_offset(void *array, size_t count, size_t typeSize, 
 
 // Char functions
 
-// TODO: Does currently not print correctly after around 5 decimal digits!
-#define DOUBLE_PRINT_FORMAT "%.05lf"
-
+// TODO: Rethink!
+// #define DOUBLE_PRINT_FORMAT "%.05lf"
+#define DOUBLE_PRINT_FORMAT "%lf"
 #define DECIMAL_SEPERATOR_CHARACTER '.'
 
 bool c_is_decimal_seperator(char c)

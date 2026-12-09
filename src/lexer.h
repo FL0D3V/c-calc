@@ -1540,7 +1540,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     break;
     case IT_COMMENT:
     {
-      // Ignore comments for now.
+      // Ignore comments for now. This won't set the last token
       continue;
     }
     case IT_LITERAL:
@@ -1607,15 +1607,9 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       }
       break;
       case NCR_NOT_A_NUMBER:
-      {
         UNREACHABLE("Invalid number!");
-      }
-      break;
       case NCR_NULL_OR_EMPTY:
-      {
         UNREACHABLE("Number-Token was NULL!");
-      }
-      break;
       case NCR_COUNT:
       default:
         UNREACHABLE("Invalid num-res-error-code!");
