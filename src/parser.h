@@ -91,13 +91,25 @@ typedef struct
   size_t count;
 } node_func_args_t;
 
-void node_func_args_append(arena_t *arena, node_func_args_t *args, node_t *arg)
+static void node_func_args_append(arena_t *arena, node_func_args_t *args, node_t *arg)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(args);
   ASSERT_NULL(arg);
-
   arena_da_append(arena, args, arg);
+}
+
+static bool node_func_args_emtpy(node_func_args_t *args)
+{
+  ASSERT_NULL(args);
+  return args->count == 0;
+}
+
+static node_t *node_func_args_at(node_func_args_t *args, size_t index)
+{
+  ASSERT_NULL(args);
+  assert(index < args->count);
+  return args->items[index];
 }
 
 typedef union
@@ -360,27 +372,24 @@ typedef struct
   size_t count;
 } node_func_definition_args_t;
 
-static bool node_func_args_empty(node_func_definition_args_t *args)
-{
-  ASSERT_NULL(args);
-
-  return args->count == 0;
-}
-
-static string_slice_t *node_func_args_at(node_func_definition_args_t *args, size_t index)
-{
-  ASSERT_NULL(args);
-  assert(index < args->count);
-
-  return &args->items[index];
-}
-
-static void node_func_definition_args_append(arena_t *arena, node_func_definition_args_t *funcArgs, string_slice_t arg)
+static void node_func_def_args_append(arena_t *arena, node_func_definition_args_t *funcArgs, string_slice_t arg)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(funcArgs);
-
   arena_da_append(arena, funcArgs, arg);
+}
+
+static bool node_func_def_args_empty(node_func_definition_args_t *args)
+{
+  ASSERT_NULL(args);
+  return args->count == 0;
+}
+
+static string_slice_t *node_func_def_args_at(node_func_definition_args_t *args, size_t index)
+{
+  ASSERT_NULL(args);
+  assert(index < args->count);
+  return &args->items[index];
 }
 
 typedef struct
@@ -532,7 +541,6 @@ static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, str
 static bool vs_empty(node_variable_stack_t *vs)
 {
   ASSERT_NULL(vs);
-
   return vs->count == 0;
 }
 
@@ -540,7 +548,6 @@ static void vs_variable_push(arena_t *a, node_variable_stack_t *vs, node_variabl
 {
   ASSERT_NULL(a);
   ASSERT_NULL(vs);
-
   arena_da_append(a, vs, var);
 }
 
@@ -553,19 +560,15 @@ static inline void vs_variable_pop_ex(node_variable_stack_t *vs, size_t count)
 static inline node_variable_t *vs_variable_pop(node_variable_stack_t *vs)
 {
   ASSERT_NULL(vs);
-  node_variable_t *var = &vs->items[vs->count--];
-  return var;
+  return &vs->items[vs->count--];
 }
 
 static node_variable_t *vs_at(node_variable_stack_t *vs, size_t index)
 {
   ASSERT_NULL(vs);
-
   if (vs_empty(vs))
     return NULL;
-
   assert(index < vs->count);
-
   return &(vs)->items[index];
 }
 
@@ -575,22 +578,15 @@ static string_slice_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index)
   if (stack->count == 0)
     return NULL;
   assert(index < stack->count);
-
   return stack->items[index];
 }
 
 static inline string_slice_t *vs_call_stack_current(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
-
   if (stack->count == 0)
     return NULL;
-
-  string_slice_t *current = stack->items[stack->count - 1];
-
-  // printf("\nDEBUG: Current item in the stack is '" SS_FMT "'\n", SS_ARG(current));
-
-  return current;
+  return stack->items[stack->count - 1];
 }
 
 static void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *name)
@@ -598,9 +594,6 @@ static void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_sl
   ASSERT_NULL(arena);
   ASSERT_NULL(stack);
   ASSERT_NULL(name);
-
-  // printf("\nDEBUG: Pushing '" SS_FMT "' to the stack\n", SS_ARG(name));
-
   arena_da_append(arena, stack, name);
 }
 
@@ -614,9 +607,6 @@ static void vs_call_stack_pop(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
   assert(vs_call_stack_can_pop(stack));
-
-  // printf("\nDEBUG: Popping '" SS_FMT "' from the stack\n", SS_ARG(vs_call_stack_at(stack, stack->count - 1)));
-
   stack->count--;
 }
 
@@ -841,13 +831,9 @@ static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, str
   ASSERT_NULL(name);
   ASSERT_NULL(callStack);
 
-  // printf("\n#### FIND-VAR-BY-FUNC-ARG = '" SS_FMT "'\n", SS_ARG(name));
-
   for (size_t csi = 0; csi < callStack->count; ++csi)
   {
     string_slice_t *currentCallStackItem = vs_call_stack_at(callStack, csi);
-
-    // printf("    > CURR-CALL-STACK-ITEM = '" SS_FMT "'\n", SS_ARG(currentCallStackItem));
 
     for (size_t vsi = 0; vsi < vs->count; ++vsi)
     {
@@ -858,11 +844,7 @@ static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, str
 
       if (ss_compare(currentCallStackItem, &currentVariable->as.funcArgDef.funcName) &&
           ss_compare(name, &currentVariable->as.funcArgDef.argName))
-      {
-        // printf("    > VAR-FUNC = '" SS_FMT "::" SS_FMT "'\n", SS_ARG(&currentVariable->as.funcArgDef.funcName), SS_ARG(&currentVariable->as.funcArgDef.argName));
-
         return currentVariable;
-      }
     }
   }
 
@@ -1059,16 +1041,17 @@ static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcN
   ASSERT_NULL(varName);
 
   // Checks if the name is the function name.
+  // TODO: Rethink! Should probably not be needed.
   if (ss_compare(varName, funcName))
   {
     S_ERROR_SS(linePos, "Variable '" SS_FMT "' can't have the same name as the function definition!", varName);
     return false;
   }
 
-  // Checks if the name is already used in the func args.
+  // Checks if the name is already used in the func args. Very important!
   for (size_t i = 0; i < funcArgs->count; ++i)
   {
-    if (ss_compare(varName, node_func_args_at(funcArgs, i)))
+    if (ss_compare(varName, node_func_def_args_at(funcArgs, i)))
     {
       S_ERROR_SS(linePos, "Variable '" SS_FMT "' already used in function definition!", varName);
       return false;
@@ -1076,6 +1059,7 @@ static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcN
   }
 
   // Checks if the name is in the variable stack or is a buildin constant or function.
+  // TODO: Rethink variable stack checking.
   if (!vs_check_variable_name_errors(vs, varName, NULL, linePos))
     return false;
 
@@ -1149,7 +1133,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
         return false;
 
       // Add the argument if valid.
-      node_func_definition_args_append(arena, &funcArgs, currTok->as.symbol);
+      node_func_def_args_append(arena, &funcArgs, currTok->as.symbol);
     }
     // Continue to next arg name.
     else if (lex_current_is_specific_literal(lexer, CLT_COMMA))
@@ -1177,7 +1161,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
     return false;
   }
 
-  if (node_func_args_empty(&funcArgs))
+  if (node_func_def_args_empty(&funcArgs))
   {
     S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
     *isError = true;
@@ -1496,7 +1480,10 @@ static node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize
     if (!rhs || *isError)
     {
       if (!*isError)
+      {
         S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
+        *isError = true;
+      }
       return NULL;
     }
 
@@ -2603,27 +2590,21 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
   {
   case NT_EXPR_HEADER:
   {
-    // TODO: Maybe print internal infos too.
-
     node_expression_header_t *headerNode = &node->as.exprHeader;
-    node_t *child = headerNode->child;
 
     _PRINT_DEPTH_SPACES(indented, depth);
-
     printf("%s(", nodeTypeNames[node->type]);
-
-    bool isChildConst = node_is_const(vs, child, callStack);
-
-    if (indented && !isChildConst)
+    if (indented)
       printf("\n");
-
-    print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
-
-    if (indented && !isChildConst)
+    _PRINT_DEPTH_SPACES(indented, depth + 1);
+    printf("expression -> \033[30m\"" SV_FMT "\"\033[0m", SV_ARG(&headerNode->input));
+    printf(", %s", indented ? "\n" : " ");
+    _PRINT_DEPTH_SPACES(indented, depth + 1);
+    printf("root -> %s", indented ? "\n" : " ");
+    print_node_ex(arena, vs, headerNode->child, indented, depth + 2, callStack);
+    if (indented)
       printf("\n");
-
-    _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
-
+    _PRINT_DEPTH_SPACES(indented, depth);
     printf(")");
   }
   break;
@@ -2632,25 +2613,18 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
     node_unary_t *unaryNode = &node->as.unary;
     node_t *child = unaryNode->child;
 
-    _PRINT_DEPTH_SPACES(indented, depth);
-
     if (unaryNode->type >= NU_COUNT)
       UNREACHABLE("Invalid node-prefix-type!");
 
+    _PRINT_DEPTH_SPACES(indented, depth);
     printf("%s_%s(", nodeTypeNames[node->type], nodeUnaryTypeNames[unaryNode->type]);
-
     bool isChildConst = node_is_const(vs, child, callStack);
-
     if (indented && !isChildConst)
       printf("\n");
-
     print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
-
     if (indented && !isChildConst)
       printf("\n");
-
     _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
-
     printf(")");
   }
   break;
@@ -2784,52 +2758,30 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
 
     node_func_args_t *args = &funcNode->args;
 
-    if (args->count == 0)
+    if (node_func_args_emtpy(args))
       UNREACHABLE("No arguments found in function node!");
 
+    if (funcNode->type == FN_VARIABLE)
+      vs_call_stack_push(arena, callStack, &funcNode->as.variableName);
+
+    bool isArgTypeConst = false;
     if (args->count == 1)
+      isArgTypeConst = node_is_const(vs, node_func_args_at(args, 0), callStack);
+    if (indented && !isArgTypeConst)
+      printf("\n");
+    for (size_t i = 0; i < args->count; ++i)
     {
-      node_t *arg = args->items[0];
-
-      bool isArgTypeConst = node_is_const(vs, arg, callStack);
-
-      if (indented && !isArgTypeConst)
-        printf("\n");
-
-      if (funcNode->type == FN_VARIABLE)
-        vs_call_stack_push(arena, callStack, &funcNode->as.variableName);
-      print_node_ex(arena, vs, arg, indented, !isArgTypeConst ? depth + 1 : 0, callStack);
-      if (funcNode->type == FN_VARIABLE)
-        vs_call_stack_pop(callStack);
-
-      if (indented && !isArgTypeConst)
-        printf("\n");
-
-      _PRINT_DEPTH_SPACES(indented, !isArgTypeConst ? depth : 0);
+      print_node_ex(arena, vs, node_func_args_at(args, i), indented, !isArgTypeConst ? depth + 1 : 0, callStack);
+      if (i + 1 < args->count && !isArgTypeConst)
+        printf(",%s", indented ? "\n" : " ");
     }
-    else
-    {
-      if (indented)
-        printf("\n");
-
-      for (size_t i = 0; i < args->count; ++i)
-      {
-        if (funcNode->type == FN_VARIABLE)
-          vs_call_stack_push(arena, callStack, &funcNode->as.variableName);
-        print_node_ex(arena, vs, args->items[i], indented, depth + 1, callStack);
-        if (funcNode->type == FN_VARIABLE)
-          vs_call_stack_pop(callStack);
-
-        if (i + 1 < args->count)
-          printf(",%s", indented ? "\n" : " ");
-      }
-      if (indented)
-        printf("\n");
-
-      _PRINT_DEPTH_SPACES(indented, depth);
-    }
-
+    if (indented && !isArgTypeConst)
+      printf("\n");
+    _PRINT_DEPTH_SPACES(indented, !isArgTypeConst ? depth : 0);
     printf(")");
+
+    if (funcNode->type == FN_VARIABLE)
+      vs_call_stack_pop(callStack);
   }
   break;
   case NT_PAREN:

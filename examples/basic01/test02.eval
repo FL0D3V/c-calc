@@ -1,0 +1,3 @@
+y = 2
+func(x) = 10 * x + hypot(PI, x)
+= func(y)
