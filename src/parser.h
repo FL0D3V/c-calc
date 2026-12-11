@@ -691,8 +691,7 @@ static bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *na
 
   for (size_t i = 0; i < stack->count; ++i)
   {
-    // vs_call_stack_item_t *item = vs_call_stack_at(stack, stack->count - 1 - i);
-    vs_call_stack_item_t *item = vs_call_stack_at(stack, i);
+    vs_call_stack_item_t *item = vs_call_stack_at(stack, stack->count - 1 - i);
 
     if (vs_call_stack_item_check(item, type, name))
       return true;
@@ -1940,7 +1939,7 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
 
     // Check if the variable is a local function argument.
     bool lastIsArgVar = false;
-    if (!vs_call_stack_empty(callStack) && vs_call_stack_at(callStack, callStack->count - 1)->type == CSI_FUNC_ARG_VAR)
+    if (callStack->count > 1 && vs_call_stack_at(callStack, callStack->count - 1)->type == CSI_FUNC_ARG_VAR)
       lastIsArgVar = true;
 
     node_variable_t *variable = lastIsArgVar ? NULL : vs_find_variable_func_arg(vs, varName, callStack, vs_call_stack_name_exists(callStack, varName, CSI_FUNC_ARG_VAR));
@@ -1950,6 +1949,10 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
     // Check if the variable is a global constant.
     if (!variable)
       variable = vs_find_variable_ex(vs, varName, NULL, FVM_CONST);
+
+    // Check if its another type
+    if (!variable)
+      variable = vs_find_variable_func_arg(vs, varName, callStack, false);
 
     if (!variable)
     {
@@ -1966,7 +1969,6 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
     }
 
     vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
-
     node_t *resNode = ast_eval_ex(arena, vs, variable->expression, callStack);
     vs_call_stack_pop(callStack);
 

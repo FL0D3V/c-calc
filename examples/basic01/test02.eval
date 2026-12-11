@@ -1,23 +1,35 @@
 # Global variables
-x = 5
-y = 10
-z = 7
+x = 2
+y = 3
+z = 5
 
 # Function variables
 func_0(x) = 2 ^ x
-func(x) = 10 * x + hypot(PI, x) + ln(x) + func_0(x) # + func(x)
+func(x) = 10 * x + func_0(x)
 func_xyz(x, y, z) = x ^ y * z
 func_abc(a, b, c) = a ^ b * c
 
 # Expressions
-= func(y)
-= func(2)
+= func(10)
 = func(x)
+= func(2)
+= func(y)
+= func(3)
+= func(z)
+= func(5)
 = func_xyz(x, y, z)
+= func_xyz(2, 3, 5)
 = func_xyz(y, x, z)
+= func_xyz(3, 2, 5)
 = func_abc(x, y, z)
+= func_abc(2, 3, 5)
 = func_abc(y, x, z)
+= func_abc(3, 2, 5)
 = func_xyz(z, y, x)
+= func_xyz(5, 3, 2)
 = func_xyz(y, z, x)
+= func_xyz(3, 5, 2)
 = func_abc(z, y, x)
+= func_abc(5, 3, 2)
 = func_abc(y, z, x)
+= func_abc(3, 5, 2)
