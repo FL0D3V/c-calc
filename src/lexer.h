@@ -845,7 +845,7 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
     // Identifiers can only start with a letter, but can contain numbers after the first character.
     if (!isascii(current) || !isgraph(current) || !isalpha(current))
     {
-      if (seeked && isdigit(current))
+      if (seeked && (isdigit(current) || current == '_'))
       {
       }
       else

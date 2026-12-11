@@ -282,7 +282,6 @@ struct node
 {
   e_node_type type;
   line_pos_t pos;
-  // size_t cursor;
   u_node_as as;
 };
 
@@ -390,6 +389,16 @@ static string_slice_t *node_func_def_args_at(node_func_definition_args_t *args, 
   ASSERT_NULL(args);
   assert(index < args->count);
   return &args->items[index];
+}
+
+static bool node_func_def_args_check_name_used(node_func_definition_args_t *funcArgs, string_slice_t *argName)
+{
+  for (size_t i = 0; i < funcArgs->count; ++i)
+  {
+    if (ss_compare(argName, node_func_def_args_at(funcArgs, i)))
+      return true;
+  }
+  return false;
 }
 
 typedef struct
@@ -502,11 +511,36 @@ typedef enum
   FVM_COUNT
 } e_find_var_mode;
 
-static_assert(FVM_COUNT == 4, "Amount of find node var modes have changed!");
+static_assert(FVM_COUNT == 4, "Amount of find-node-var-modes have changed!");
+
+typedef enum
+{
+  CSI_GLOBAL_VAR,
+  CSI_FUNC_DEF_VAR,
+  CSI_FUNC_VAR,
+  CSI_FUNC_ARG_VAR,
+
+  CSI_COUNT,
+} e_vs_call_stack_item_type;
+
+static_assert(CSI_COUNT == 4, "Amount of vs-call-stack-item-types have changed!");
+
+const char *vsCallStackItemTypeNames[CSI_COUNT] = {
+    [CSI_GLOBAL_VAR] = "GLOBAL-VAR",
+    [CSI_FUNC_DEF_VAR] = "FUNC-DEF-VAR",
+    [CSI_FUNC_VAR] = "FUNC-VAR",
+    [CSI_FUNC_ARG_VAR] = "FUNC-ARG-VAR",
+};
 
 typedef struct
 {
-  string_slice_t **items;
+  e_vs_call_stack_item_type type;
+  string_slice_t *value;
+} vs_call_stack_item_t;
+
+typedef struct
+{
+  vs_call_stack_item_t *items;
   size_t count;
   size_t capacity;
 } vs_call_stack_t;
@@ -517,12 +551,13 @@ static void vs_variable_pop_ex(node_variable_stack_t *vs, size_t count);
 static node_variable_t *vs_variable_pop(node_variable_stack_t *vs);
 static node_variable_t *vs_at(node_variable_stack_t *vs, size_t index);
 
-static string_slice_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index);
-static string_slice_t *vs_call_stack_current(vs_call_stack_t *stack);
-static void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *name);
+static bool vs_call_stack_empty(vs_call_stack_t *stack);
+static vs_call_stack_item_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index);
+static vs_call_stack_item_t *vs_call_stack_current(vs_call_stack_t *stack);
+static void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *value, e_vs_call_stack_item_type type);
 static bool vs_call_stack_can_pop(vs_call_stack_t *stack);
 static void vs_call_stack_pop(vs_call_stack_t *stack);
-static bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name);
+static bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_vs_call_stack_item_type type);
 static void print_vs_call_stack(vs_call_stack_t *stack);
 
 static node_variable_t *vs_find_variable_ex(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, e_find_var_mode mode);
@@ -536,7 +571,7 @@ static string_slice_t *vs_get_variable_name(node_variable_t *variable);
 void vs_set_func_arg_expression(node_variable_stack_t *vs, string_slice_t *funcName, string_slice_t *argName, node_t *expression);
 void vs_set_func_args(node_variable_stack_t *vs, node_function_definition_t *varFuncDef, node_func_args_t *funcArgs);
 void vs_reset_func_args(node_variable_stack_t *vs, node_function_definition_t *varFuncDef);
-static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, string_slice_t *name, vs_call_stack_t *callStack);
+static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, string_slice_t *name, vs_call_stack_t *callStack, bool ignoreChecking);
 
 static bool vs_empty(node_variable_stack_t *vs)
 {
@@ -572,35 +607,66 @@ static node_variable_t *vs_at(node_variable_stack_t *vs, size_t index)
   return &(vs)->items[index];
 }
 
-static string_slice_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index)
+static void vs_push_constant_variable(arena_t *arena, node_variable_stack_t *vs, string_slice_t varName, node_t *expression)
+{
+  // Create and add a new constant variable.
+  node_variable_t constantVar = node_variable_constant(varName, expression);
+  vs_variable_push(arena, vs, constantVar);
+}
+
+static void vs_push_function_variable(arena_t *arena, node_variable_stack_t *vs, string_slice_t funcName, node_func_definition_args_t funcArgs, node_t *expression)
+{
+  // Create and add the function variable.
+  node_variable_t funcVar = node_variable_function(funcName, funcArgs, expression);
+  vs_variable_push(arena, vs, funcVar);
+
+  // Create the function argument links.
+  for (size_t i = 0; i < funcArgs.count; ++i)
+  {
+    string_slice_t *argName = node_func_def_args_at(&funcArgs, i);
+    node_variable_t funcArg = node_variable_func_arg(funcName, *argName);
+    vs_variable_push(arena, vs, funcArg);
+  }
+}
+
+static bool vs_call_stack_empty(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
-  if (stack->count == 0)
+  return stack->count == 0;
+}
+
+static vs_call_stack_item_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index)
+{
+  ASSERT_NULL(stack);
+  if (vs_call_stack_empty(stack))
     return NULL;
   assert(index < stack->count);
-  return stack->items[index];
+  return &stack->items[index];
 }
 
-static inline string_slice_t *vs_call_stack_current(vs_call_stack_t *stack)
+static inline vs_call_stack_item_t *vs_call_stack_current(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
-  if (stack->count == 0)
+  if (vs_call_stack_empty(stack))
     return NULL;
-  return stack->items[stack->count - 1];
+  return &stack->items[stack->count - 1];
 }
 
-static void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *name)
+static void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *value, e_vs_call_stack_item_type type)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(stack);
-  ASSERT_NULL(name);
-  arena_da_append(arena, stack, name);
+  vs_call_stack_item_t item = {
+      .type = type,
+      .value = value,
+  };
+  arena_da_append(arena, stack, item);
 }
 
 static bool vs_call_stack_can_pop(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
-  return stack->count != 0;
+  return !vs_call_stack_empty(stack);
 }
 
 static void vs_call_stack_pop(vs_call_stack_t *stack)
@@ -610,16 +676,25 @@ static void vs_call_stack_pop(vs_call_stack_t *stack)
   stack->count--;
 }
 
-static bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name)
+static bool vs_call_stack_item_check(vs_call_stack_item_t *item, e_vs_call_stack_item_type type, string_slice_t *name)
+{
+  if (item->type == type && ss_compare(name, item->value))
+    return true;
+  return false;
+}
+
+// TODO: Maybe implement a call-stack-max-recursion-depth!
+static bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_vs_call_stack_item_type type)
 {
   ASSERT_NULL(stack);
   ASSERT_NULL(name);
 
   for (size_t i = 0; i < stack->count; ++i)
   {
-    string_slice_t *curr = vs_call_stack_at(stack, stack->count - 1 - i);
+    // vs_call_stack_item_t *item = vs_call_stack_at(stack, stack->count - 1 - i);
+    vs_call_stack_item_t *item = vs_call_stack_at(stack, i);
 
-    if (ss_compare(name, curr))
+    if (vs_call_stack_item_check(item, type, name))
       return true;
   }
 
@@ -641,9 +716,9 @@ static inline void print_vs_call_stack(vs_call_stack_t *stack)
 
   for (size_t i = 0; i < stack->count; ++i)
   {
-    string_slice_t *curr = vs_call_stack_at(stack, i);
+    vs_call_stack_item_t *curr = vs_call_stack_at(stack, i);
 
-    printf("STACK(%zu) = '" SS_FMT "'\n", i, SS_ARG(curr));
+    printf("STACK(%zu): VALUE='" SS_FMT "', TYPE=%s\n", i, SS_ARG(curr->value), vsCallStackItemTypeNames[curr->type]);
   }
 }
 
@@ -653,11 +728,9 @@ static node_variable_t *vs_find_variable_ex(node_variable_stack_t *vs, string_sl
   ASSERT_NULL(name);
   assert(mode < FVM_COUNT);
 
-  node_variable_t *curr = NULL;
-
   for (size_t i = 0; i < vs->count; ++i)
   {
-    curr = vs_at(vs, i);
+    node_variable_t *curr = vs_at(vs, i);
 
     switch (mode)
     {
@@ -752,6 +825,23 @@ bool vs_variable_name_exists(node_variable_stack_t *vs, string_slice_t *name, st
   return vs_variable_name_exists_ex(vs, name, funcName, FVM_ALL);
 }
 
+static bool vs_check_variable_name_used_internal_errors(string_slice_t *varName, line_pos_t linePos)
+{
+  if (ss_is_math_constant(varName))
+  {
+    S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin math-constant!", varName);
+    return true;
+  }
+
+  if (ss_is_function_type(varName))
+  {
+    S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin function!", varName);
+    return true;
+  }
+
+  return false;
+}
+
 static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, line_pos_t linePos)
 {
   ASSERT_NULL(vs);
@@ -762,16 +852,10 @@ static bool vs_check_variable_name_errors(node_variable_stack_t *vs, string_slic
     S_ERROR_SS(linePos, "Variable '" SS_FMT "' exists already!", name);
     return false;
   }
-  if (ss_is_math_constant(name))
-  {
-    S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin math-constant!", name);
+
+  if (vs_check_variable_name_used_internal_errors(name, linePos))
     return false;
-  }
-  if (ss_is_function_type(name))
-  {
-    S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin function!", name);
-    return false;
-  }
+
   return true;
 }
 
@@ -825,7 +909,7 @@ void vs_reset_func_args(node_variable_stack_t *vs, node_function_definition_t *v
     vs_set_func_arg_expression(vs, &varFuncDef->name, &varFuncDef->args.items[i], NULL);
 }
 
-static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, string_slice_t *name, vs_call_stack_t *callStack)
+static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, string_slice_t *name, vs_call_stack_t *callStack, bool ignoreChecking)
 {
   ASSERT_NULL(vs);
   ASSERT_NULL(name);
@@ -833,7 +917,7 @@ static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, str
 
   for (size_t csi = 0; csi < callStack->count; ++csi)
   {
-    string_slice_t *currentCallStackItem = vs_call_stack_at(callStack, csi);
+    vs_call_stack_item_t *currentCallStackItem = vs_call_stack_at(callStack, csi);
 
     for (size_t vsi = 0; vsi < vs->count; ++vsi)
     {
@@ -842,8 +926,10 @@ static node_variable_t *vs_find_variable_func_arg(node_variable_stack_t *vs, str
       if (currentVariable->type != NV_FUNCTION_ARG_DEFINITION)
         continue;
 
-      if (ss_compare(currentCallStackItem, &currentVariable->as.funcArgDef.funcName) &&
-          ss_compare(name, &currentVariable->as.funcArgDef.argName))
+      if (ss_compare(currentCallStackItem->value, &currentVariable->as.funcArgDef.funcName) &&
+          ss_compare(name, &currentVariable->as.funcArgDef.argName) &&
+          !ignoreChecking &&
+          currentCallStackItem->type == CSI_FUNC_DEF_VAR)
         return currentVariable;
     }
   }
@@ -995,7 +1081,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be an expression!");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be an expression!");
     *isError = true;
     return false;
   }
@@ -1004,7 +1090,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid variable definition!");
+    S_ERROR(lex_current_line_pos(lexer), "Invalid constant-variable definition!");
     *isError = true;
     return false;
   }
@@ -1015,7 +1101,7 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
 
   if (!expression || *isError)
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be a valid expression!");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression!");
     *isError = true;
     return false;
   }
@@ -1028,40 +1114,32 @@ static bool try_parse_const_variable(node_variable_stack_t *vs, arena_t *arena, 
   }
 
   // Create and add a new variable.
-  node_variable_t constantVar = node_variable_constant(varNameTok->as.symbol, expression);
-  vs_variable_push(arena, vs, constantVar);
+  vs_push_constant_variable(arena, vs, varNameTok->as.symbol, expression);
+
   return true;
 }
 
-static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcName, node_func_definition_args_t *funcArgs, string_slice_t *varName, line_pos_t linePos)
+static bool func_arg_name_valid(node_variable_stack_t *vs, string_slice_t *funcName, node_func_definition_args_t *funcArgs, string_slice_t *argName, line_pos_t linePos)
 {
   ASSERT_NULL(vs);
   ASSERT_NULL(funcName);
   ASSERT_NULL(funcArgs);
-  ASSERT_NULL(varName);
+  ASSERT_NULL(argName);
 
   // Checks if the name is the function name.
-  // TODO: Rethink! Should probably not be needed.
-  if (ss_compare(varName, funcName))
+  // TODO: Rethink if needed! Just here for better looking semantics.
+  if (ss_compare(argName, funcName))
   {
-    S_ERROR_SS(linePos, "Variable '" SS_FMT "' can't have the same name as the function definition!", varName);
+    S_ERROR_SS(linePos, "Argument-Name '" SS_FMT "' can't have the same name as the function-definition!", argName);
     return false;
   }
 
   // Checks if the name is already used in the func args. Very important!
-  for (size_t i = 0; i < funcArgs->count; ++i)
+  if (node_func_def_args_check_name_used(funcArgs, argName))
   {
-    if (ss_compare(varName, node_func_def_args_at(funcArgs, i)))
-    {
-      S_ERROR_SS(linePos, "Variable '" SS_FMT "' already used in function definition!", varName);
-      return false;
-    }
-  }
-
-  // Checks if the name is in the variable stack or is a buildin constant or function.
-  // TODO: Rethink variable stack checking.
-  if (!vs_check_variable_name_errors(vs, varName, NULL, linePos))
+    S_ERROR_SS(linePos, "Argument-Name '" SS_FMT "' already used in function-definition!", argName);
     return false;
+  }
 
   return true;
 }
@@ -1079,7 +1157,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
       !lex_contains_in_current_line(lexer, _contains_equals))
     return false;
 
-  token_t *varNameTok = lex_current(lexer);
+  token_t *funcNameTok = lex_current(lexer);
 
   if (!lex_current_is(lexer, TT_SYMBOL))
     return false;
@@ -1094,7 +1172,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument name!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function-argument name!");
     *isError = true;
     return false;
   }
@@ -1106,34 +1184,37 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
   {
     lex_seek(lexer);
 
-    if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
+    // Just a function call not definition.
+    if ((!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA)) ||
+        (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA)))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a name!");
+      S_ERROR(lex_current_line_pos(lexer), "Expected an argument-name!");
       *isError = true;
       return false;
     }
 
-    if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
-    {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a name!");
-      *isError = true;
-      return false;
-    }
-
+    // This propably lets the function call parser handle the problem.
     if (lex_at_end(lexer))
       return false;
 
     // Parse arg name.
     if (lex_current_is(lexer, TT_SYMBOL))
     {
-      token_t *currTok = lex_current(lexer);
+      token_t *argNameTok = lex_current(lexer);
 
       // Check if function argument is already used.
-      if (!func_arg_name_valid(vs, &varNameTok->as.symbol, &funcArgs, &currTok->as.symbol, currTok->pos))
+      if (!func_arg_name_valid(vs, &funcNameTok->as.symbol, &funcArgs, &argNameTok->as.symbol, argNameTok->pos))
+      {
+        *isError = true;
+        return false;
+      }
+
+      // Checks if the name is in the variable stack or is a buildin constant or function.
+      if (vs_check_variable_name_used_internal_errors(&argNameTok->as.symbol, argNameTok->pos))
         return false;
 
       // Add the argument if valid.
-      node_func_def_args_append(arena, &funcArgs, currTok->as.symbol);
+      node_func_def_args_append(arena, &funcArgs, argNameTok->as.symbol);
     }
     // Continue to next arg name.
     else if (lex_current_is_specific_literal(lexer, CLT_COMMA))
@@ -1142,14 +1223,17 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
     else if (lex_current_is_specific_paren(lexer, PT_CPAREN))
       break;
     else
+    {
+      // Maybe its a function call and the value is f.e. a number.
       return false;
+    }
 
     lastTok = lex_current(lexer);
   } while (!lex_at_end(lexer));
 
   if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected a name!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an argument-name!");
     *isError = true;
     return false;
   }
@@ -1163,14 +1247,14 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (node_func_def_args_empty(&funcArgs))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function-argument!");
     *isError = true;
     return false;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid function definition! Expected at least an assignment and then an expression.");
+    S_ERROR(lex_current_line_pos(lexer), "Invalid function-definition! Expected at least an assignment and then an expression.");
     *isError = true;
     return false;
   }
@@ -1182,7 +1266,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be an expression!");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be an expression!");
     *isError = true;
     return false;
   }
@@ -1191,7 +1275,7 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid variable definition!");
+    S_ERROR(lex_current_line_pos(lexer), "Invalid function-variable definition!");
     *isError = true;
     return false;
   }
@@ -1202,25 +1286,19 @@ static bool try_parse_func_variable(node_variable_stack_t *vs, arena_t *arena, l
 
   if (!expression || *isError)
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable assignment must be a valid expression");
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression");
     *isError = true;
     return false;
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos))
+  if (!vs_check_variable_name_errors(vs, &funcNameTok->as.symbol, NULL, funcNameTok->pos))
   {
     *isError = true;
     return false;
   }
 
-  // Create and add the function variable.
-  node_variable_t funcVar = node_variable_function(varNameTok->as.symbol, funcArgs, expression);
-  vs_variable_push(arena, vs, funcVar);
-
-  // Create the function argument links.
-  for (size_t i = 0; i < funcArgs.count; ++i)
-    vs_variable_push(arena, vs, node_variable_func_arg(varNameTok->as.symbol, funcArgs.items[i]));
+  vs_push_function_variable(arena, vs, funcNameTok->as.symbol, funcArgs, expression);
 
   return true;
 }
@@ -1250,7 +1328,7 @@ void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, 
     {
       printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&variable->as.varDef));
 
-      vs_call_stack_push(arena, &callStack, &variable->as.varDef);
+      vs_call_stack_push(arena, &callStack, &variable->as.varDef, CSI_GLOBAL_VAR);
     }
     break;
     case NV_FUNCTION_DEFINITION:
@@ -1265,7 +1343,7 @@ void print_variables(arena_t *arena, node_variable_stack_t *vs, bool showValue, 
       }
       printf(")");
 
-      vs_call_stack_push(arena, &callStack, &variable->as.funcDef.name);
+      vs_call_stack_push(arena, &callStack, &variable->as.funcDef.name, CSI_FUNC_DEF_VAR);
     }
     break;
     case NV_FUNCTION_ARG_DEFINITION:
@@ -1860,12 +1938,18 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
   {
     string_slice_t *varName = &constant->as.variableName;
 
-    // Check if the variable is just a constant.
-    node_variable_t *variable = vs_find_variable_ex(vs, varName, NULL, FVM_CONST);
-
     // Check if the variable is a local function argument.
+    bool lastIsArgVar = false;
+    if (!vs_call_stack_empty(callStack) && vs_call_stack_at(callStack, callStack->count - 1)->type == CSI_FUNC_ARG_VAR)
+      lastIsArgVar = true;
+
+    node_variable_t *variable = lastIsArgVar ? NULL : vs_find_variable_func_arg(vs, varName, callStack, vs_call_stack_name_exists(callStack, varName, CSI_FUNC_ARG_VAR));
+
+    bool isFuncArg = variable != NULL;
+
+    // Check if the variable is a global constant.
     if (!variable)
-      variable = vs_find_variable_func_arg(vs, varName, callStack);
+      variable = vs_find_variable_ex(vs, varName, NULL, FVM_CONST);
 
     if (!variable)
     {
@@ -1874,14 +1958,15 @@ static double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, 
       return 0;
     }
 
-    if (vs_call_stack_name_exists(callStack, varName))
+    if (vs_call_stack_name_exists(callStack, varName, CSI_GLOBAL_VAR))
     {
       *isError = true;
       E_ERROR_SS(node->pos, "Recursion in '" SS_FMT "' detected!", varName);
       return 0;
     }
 
-    vs_call_stack_push(arena, callStack, varName);
+    vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
+
     node_t *resNode = ast_eval_ex(arena, vs, variable->expression, callStack);
     vs_call_stack_pop(callStack);
 
@@ -2440,37 +2525,35 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
       string_slice_t *funcName = &funcNode->as.variableName;
 
       // Try to get the variable by the name.
-      node_variable_t *variable = vs_find_variable_ex(vs, funcName, NULL, FVM_FUNC);
-      if (!variable)
+      node_variable_t *funcVar = vs_find_variable_ex(vs, funcName, NULL, FVM_FUNC);
+      if (!funcVar)
       {
         E_ERROR_SS(expr->pos, "Variable '" SS_FMT "' not found!", funcName);
         return NULL;
       }
 
-      node_function_definition_t *varFuncDef = &variable->as.funcDef;
+      node_function_definition_t *varFuncDef = &funcVar->as.funcDef;
 
       // Check if the argument count is equal.
       if (funcNode->args.count != varFuncDef->args.count)
       {
         if (varFuncDef->args.count == 1)
-          E_ERROR_SS_2(expr->pos, SS_FMT "() takes '%zu' argument!", &varFuncDef->name, varFuncDef->args.count);
+          E_ERROR_SS(expr->pos, SS_FMT "() takes '1' argument!", &varFuncDef->name);
         else
           E_ERROR_SS_2(expr->pos, SS_FMT "() takes '%zu' arguments!", &varFuncDef->name, varFuncDef->args.count);
         return NULL;
       }
 
-      if (vs_call_stack_name_exists(callStack, funcName))
+      if (vs_call_stack_name_exists(callStack, funcName, CSI_FUNC_DEF_VAR))
       {
         E_ERROR_SS(expr->pos, "Recursion in '" SS_FMT "' detected!", funcName);
         return NULL;
       }
 
       vs_set_func_args(vs, varFuncDef, &funcNode->args);
-
-      vs_call_stack_push(arena, callStack, funcName);
-      node_t *resultNode = ast_eval_ex(arena, vs, variable->expression, callStack);
+      vs_call_stack_push(arena, callStack, funcName, CSI_FUNC_DEF_VAR);
+      node_t *resultNode = ast_eval_ex(arena, vs, funcVar->expression, callStack);
       vs_call_stack_pop(callStack);
-
       vs_reset_func_args(vs, varFuncDef);
 
       if (!resultNode)
@@ -2572,7 +2655,8 @@ static bool node_is_const(node_variable_stack_t *vs, node_t *node, vs_call_stack
   bool isVariable = node->type == NT_CONSTANT && node->as.constant.type == CN_VARIABLE;
   if (isVariable)
   {
-    node_variable_t *variable = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack);
+    // TODO: Rethink!
+    node_variable_t *variable = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack, false);
     isVariable &= variable != NULL;
   }
   isArgTypeConst |= isVariable;
@@ -2650,31 +2734,33 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
     break;
     case CN_VARIABLE:
     {
-      node_variable_t *variable = vs_find_variable_ex(vs, &node->as.constant.as.variableName, NULL, FVM_CONST);
+      node_variable_t *variable = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack, false);
 
       if (variable)
       {
-        printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
-
-        if (vs_call_stack_name_exists(callStack, &variable->as.varDef))
-        {
-          printf(" -> \033[31m[Recursion Detected]\033[0m");
-          break;
-        }
-
-        printf(" ->%s", indented ? "\n" : " ");
-
-        vs_call_stack_push(arena, callStack, &variable->as.varDef);
-        print_node_ex(arena, vs, variable->expression, indented, depth + 1, callStack);
-        vs_call_stack_pop(callStack);
+        printf("\033[34m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
       }
       else
       {
-        variable = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack);
+        variable = vs_find_variable_ex(vs, &node->as.constant.as.variableName, NULL, FVM_CONST);
 
         // Function argument.
         if (variable)
-          printf("\033[34m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
+        {
+          printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
+
+          if (vs_call_stack_name_exists(callStack, &variable->as.varDef, CSI_GLOBAL_VAR))
+          {
+            printf(" -> \033[31m[Recursion Detected]\033[0m");
+            break;
+          }
+
+          printf(" ->%s", indented ? "\n" : " ");
+
+          vs_call_stack_push(arena, callStack, &variable->as.varDef, CSI_GLOBAL_VAR);
+          print_node_ex(arena, vs, variable->expression, indented, depth + 1, callStack);
+          vs_call_stack_pop(callStack);
+        }
       }
 
       // Normal variable
@@ -2738,7 +2824,8 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
         break;
       }
 
-      if (vs_call_stack_name_exists(callStack, &funcNode->as.variableName))
+      if (vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_VAR) ||
+          vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_DEF_VAR))
       {
         printf("(...) -> \033[31m[Recursion Detected]\033[0m");
         isError = true;
@@ -2762,7 +2849,7 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
       UNREACHABLE("No arguments found in function node!");
 
     if (funcNode->type == FN_VARIABLE)
-      vs_call_stack_push(arena, callStack, &funcNode->as.variableName);
+      vs_call_stack_push(arena, callStack, &funcNode->as.variableName, CSI_FUNC_VAR);
 
     bool isArgTypeConst = false;
     if (args->count == 1)
@@ -2771,7 +2858,8 @@ static void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *nod
       printf("\n");
     for (size_t i = 0; i < args->count; ++i)
     {
-      print_node_ex(arena, vs, node_func_args_at(args, i), indented, !isArgTypeConst ? depth + 1 : 0, callStack);
+      node_t *argExpression = node_func_args_at(args, i);
+      print_node_ex(arena, vs, argExpression, indented, !isArgTypeConst ? depth + 1 : 0, callStack);
       if (i + 1 < args->count && !isArgTypeConst)
         printf(",%s", indented ? "\n" : " ");
     }
