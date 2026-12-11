@@ -30,5 +30,4 @@ c = 100 - recursiveCheck(4, 3)
 = 10 + recursiveCheck(5, 2)
 = 10 - recursiveCheck(10 + c, 2)
 
-# TODO: Test
 = PI

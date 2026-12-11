@@ -717,6 +717,7 @@ void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value,
 
 static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
+static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 
@@ -1033,7 +1034,8 @@ static const char *tokenTypeNames[TT_COUNT] = {
 
 typedef union
 {
-  // TODO: Change to big number type!
+  // TODO: Maybe implement different types (int, double, matrix, ...)
+  // TODO: Maybe change to big number type!
   double number;
   e_operator_type op;
   e_paren_type paren;
@@ -1079,6 +1081,7 @@ static token_t base_token(e_token_type type, line_pos_t pos, input_token_t *curr
   };
 }
 
+// TODO: Maybe implement different types (int, double, matrix, ...)
 static token_t token_number(double value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);

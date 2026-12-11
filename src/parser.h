@@ -163,9 +163,35 @@ typedef struct
   node_t *child;
 } node_paren_t;
 
+// typedef enum
+// {
+//   CVT_INTEGER,
+//   CVT_DECIMAL,
+
+//   CVT_COUNT,
+// } e_constant_value_type;
+
+// static_assert(CVT_COUNT == 2, "Invalid amount of constant-value-types!");
+
+// typedef union
+// {
+//   int integer;
+//   double decimal;
+//   // ... Matrix, ...
+// } u_constant_value_as;
+
+// // TODO: Maybe implement different types (int, double, matrix, ...)
+// // TODO: Maybe change to big number type!
+// typedef struct
+// {
+//   e_constant_value_type type;
+//   u_constant_value_as as;
+// } constant_value_t;
+
 typedef union
 {
-  // TODO: Change to big number type!
+  // TODO: Implement!
+  // constant_value_t constant;
   double value;
   e_math_constant_type buildinConstant;
   string_slice_t variableName;
@@ -1393,6 +1419,7 @@ static node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
 
   if (lex_current_is(lexer, TT_NUMBER))
   {
+    // TODO: Maybe implement different types (int, double, matrix, ...)
     constant = node_constant_value(token->as.number);
     found = true;
   }
