@@ -67,6 +67,15 @@
         printf("\033[32m:  \033[0m");        \
   } while (0)
 
+// TODO: Rethink!
+// Currently it fails for function variable calls when the function is nested in an argument of the function
+// because the nested function sets all argument expressions to the new value and when the nested call is done
+// it sets them back to NULL and that invalidates the root argument expressions.
+// For this to be fixed there propably needs to be an expression stack instead of a single variable!
+#ifndef CALL_STACK_MAX_RECURSION_DEPTH
+#define CALL_STACK_MAX_RECURSION_DEPTH (size_t)1
+#endif
+
 bool _contains_equals(lexer_t *lexer, token_t *current, size_t pos)
 {
   (void)lexer;
@@ -191,7 +200,7 @@ typedef struct
 typedef union
 {
   // TODO: Implement!
-  // constant_value_t constant;
+  // constant_value_t value;
   double value;
   e_math_constant_type buildinConstant;
   string_slice_t variableName;
@@ -389,7 +398,7 @@ node_t *node_paren(arena_t *arena, line_pos_t pos, node_t *child)
 
 typedef struct
 {
-  // Each indivually defined function argument name like "x,y,z", or "a1, a2, a3", ...
+  // Each indivually defined function argument name like "x, y, z", or "a1, a2, a3", ...
   // These are locally available in the given expression as variable symbols.
   // They will be replaced with the corresponding values when the function is called.
   string_slice_t *items;
@@ -435,10 +444,15 @@ typedef struct
   node_func_definition_args_t args;
 } node_function_definition_t;
 
+// TODO:
+// Change from a single expression inside a FUNCTION-ARGUMENT-VARIABLE to a stack of expressions
+// to handle recursive calls to the function. Else the argument variable gets reset as soon as
+// the lowest nested call to the function is done.
 typedef struct
 {
   string_slice_t funcName;
   string_slice_t argName;
+  // TODO: Implement an expression stack to handle recurive calls the the function.
 } node_function_arg_definition_t;
 
 typedef union
@@ -474,6 +488,11 @@ typedef struct
   e_node_variable_type type;
   u_node_variable_as as;
   // The assigned expression tree to this variable
+  // TODO:
+  // Change from a single expression inside a FUNCTION-ARGUMENT-VARIABLE to a stack of expressions
+  // to handle recursive calls to the function. Else the argument variable gets reset as soon as
+  // the lowest nested call to the function is done.
+  // This means that the expression below must be moved to the specific implementations of a variable.
   node_t *expression;
 } node_variable_t;
 
@@ -552,11 +571,85 @@ typedef enum
 static_assert(CSI_COUNT == 4, "Amount of vs-call-stack-item-types have changed!");
 
 const char *vsCallStackItemTypeNames[CSI_COUNT] = {
-    [CSI_GLOBAL_VAR] = "GLOBAL-VAR",
-    [CSI_FUNC_DEF_VAR] = "FUNC-DEF-VAR",
-    [CSI_FUNC_VAR] = "FUNC-VAR",
-    [CSI_FUNC_ARG_VAR] = "FUNC-ARG-VAR",
+    [CSI_GLOBAL_VAR] = "GLOBAL-VALUE",
+    [CSI_FUNC_DEF_VAR] = "FUNCTION-DEFINITION",
+    [CSI_FUNC_VAR] = "FUNCTION-CALL",
+    [CSI_FUNC_ARG_VAR] = "FUNCTION-ARGUMENT",
 };
+
+typedef struct
+{
+  e_vs_call_stack_item_type type;
+  string_view_t name;
+  size_t count;
+} vs_call_stack_recursion_depth_counter_item_t;
+
+typedef struct
+{
+  vs_call_stack_recursion_depth_counter_item_t *items;
+  size_t count;
+  size_t capacity;
+} vs_call_stack_recursion_depth_counter_t;
+
+vs_call_stack_recursion_depth_counter_item_t *vs_call_stack_recursion_depth_counter_item_at(vs_call_stack_recursion_depth_counter_t *counter, size_t index)
+{
+  ASSERT_NULL(counter);
+  assert(index < counter->count);
+  return &counter->items[index];
+}
+
+vs_call_stack_recursion_depth_counter_item_t *vs_find_call_stack_recursion_depth_counter_item(vs_call_stack_recursion_depth_counter_t *counter, e_vs_call_stack_item_type type, string_view_t name)
+{
+  ASSERT_NULL(counter);
+  for (size_t i = 0; i < counter->count; ++i)
+  {
+    vs_call_stack_recursion_depth_counter_item_t *item = vs_call_stack_recursion_depth_counter_item_at(counter, i);
+    if (item->type == type &&
+        item->name.length == name.length &&
+        strncmp(item->name.value, name.value, item->name.length) == 0)
+      return item;
+  }
+  return NULL;
+}
+
+bool vs_call_stack_recursion_depth_counter_can_push(vs_call_stack_recursion_depth_counter_item_t *item)
+{
+  ASSERT_NULL(item);
+  if (item->count + 1 > CALL_STACK_MAX_RECURSION_DEPTH)
+    return false;
+  return true;
+}
+
+bool vs_call_stack_recursion_depth_counter_push(arena_t *arena, vs_call_stack_recursion_depth_counter_t *counter, e_vs_call_stack_item_type type, string_view_t name)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(counter);
+  vs_call_stack_recursion_depth_counter_item_t *item = vs_find_call_stack_recursion_depth_counter_item(counter, type, name);
+  if (!item)
+  {
+    vs_call_stack_recursion_depth_counter_item_t newItem = {
+        .type = type,
+        .name = name,
+        .count = 1,
+    };
+    arena_da_append(arena, counter, newItem);
+    return true;
+  }
+  if (!vs_call_stack_recursion_depth_counter_can_push(item))
+    return false;
+  item->count++;
+  return true;
+}
+
+bool vs_call_stack_recursion_depth_counter_pop(vs_call_stack_recursion_depth_counter_t *counter, e_vs_call_stack_item_type type, string_view_t name)
+{
+  ASSERT_NULL(counter);
+  vs_call_stack_recursion_depth_counter_item_t *item = vs_find_call_stack_recursion_depth_counter_item(counter, type, name);
+  if (!item || item->count == 0)
+    return false;
+  item->count--;
+  return true;
+}
 
 typedef struct
 {
@@ -569,6 +662,7 @@ typedef struct
   vs_call_stack_item_t *items;
   size_t count;
   size_t capacity;
+  vs_call_stack_recursion_depth_counter_t recursionDepthCounter;
 } vs_call_stack_t;
 
 bool vs_empty(node_variable_stack_t *vs);
@@ -580,10 +674,12 @@ node_variable_t *vs_at(node_variable_stack_t *vs, size_t index);
 bool vs_call_stack_empty(vs_call_stack_t *stack);
 vs_call_stack_item_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index);
 vs_call_stack_item_t *vs_call_stack_current(vs_call_stack_t *stack);
-void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *value, e_vs_call_stack_item_type type);
+bool vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *value, e_vs_call_stack_item_type type);
 bool vs_call_stack_can_pop(vs_call_stack_t *stack);
 void vs_call_stack_pop(vs_call_stack_t *stack);
+bool vs_call_stack_item_check(vs_call_stack_item_t *item, e_vs_call_stack_item_type type, string_slice_t *name);
 bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_vs_call_stack_item_type type);
+bool vs_call_stack_item_depth_check_valid(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name);
 void print_vs_call_stack(vs_call_stack_t *stack);
 
 node_variable_t *vs_find_variable_ex(node_variable_stack_t *vs, string_slice_t *name, string_slice_t *funcName, e_find_var_mode mode);
@@ -673,20 +769,26 @@ vs_call_stack_item_t *vs_call_stack_at(vs_call_stack_t *stack, size_t index)
 vs_call_stack_item_t *vs_call_stack_current(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
-  if (vs_call_stack_empty(stack))
-    return NULL;
-  return &stack->items[stack->count - 1];
+  return vs_call_stack_at(stack, stack->count - 1);
 }
 
-void vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *value, e_vs_call_stack_item_type type)
+bool vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *value, e_vs_call_stack_item_type type)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(stack);
+
   vs_call_stack_item_t item = {
       .type = type,
       .value = value,
   };
+
   arena_da_append(arena, stack, item);
+
+  return vs_call_stack_recursion_depth_counter_push(
+      arena,
+      &stack->recursionDepthCounter,
+      type,
+      string_view_new(ss_get_current_ptr(value), value->len - ss_current_cursor(value)));
 }
 
 bool vs_call_stack_can_pop(vs_call_stack_t *stack)
@@ -699,17 +801,25 @@ void vs_call_stack_pop(vs_call_stack_t *stack)
 {
   ASSERT_NULL(stack);
   assert(vs_call_stack_can_pop(stack));
+
+  vs_call_stack_item_t *item = vs_call_stack_current(stack);
+  vs_call_stack_recursion_depth_counter_pop(
+      &stack->recursionDepthCounter,
+      item->type,
+      string_view_new(ss_get_current_ptr(item->value), item->value->len - ss_current_cursor(item->value)));
+
   stack->count--;
 }
 
 bool vs_call_stack_item_check(vs_call_stack_item_t *item, e_vs_call_stack_item_type type, string_slice_t *name)
 {
+  ASSERT_NULL(item);
+  ASSERT_NULL(name);
   if (item->type == type && ss_compare(name, item->value))
     return true;
   return false;
 }
 
-// TODO: Maybe implement a call-stack-max-recursion-depth!
 bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_vs_call_stack_item_type type)
 {
   ASSERT_NULL(stack);
@@ -724,6 +834,22 @@ bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_v
   }
 
   return false;
+}
+
+bool vs_call_stack_item_depth_check_valid(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name)
+{
+  ASSERT_NULL(stack);
+  ASSERT_NULL(name);
+
+  vs_call_stack_recursion_depth_counter_item_t *item = vs_find_call_stack_recursion_depth_counter_item(
+      &stack->recursionDepthCounter,
+      type,
+      string_view_new(ss_get_current_ptr(name), name->len - ss_current_cursor(name)));
+
+  if (!item)
+    return true;
+
+  return vs_call_stack_recursion_depth_counter_can_push(item);
 }
 
 void print_vs_call_stack(vs_call_stack_t *stack)
@@ -909,11 +1035,16 @@ void vs_set_func_arg_expression(node_variable_stack_t *vs, string_slice_t *funcN
   ASSERT_NULL(argName);
 
   node_variable_t *argVar = vs_find_variable_ex(vs, argName, funcName, FVM_FUNC_ARG);
-  assert(argVar);
+  ASSERT_NULL(argVar);
 
   vs_set_expression(argVar, expression);
 }
 
+// TODO:
+// Change from a single expression inside a function argument variable to a stack of expressions
+// to handle recursive calls to the function. Else the argument variable gets reset as soon as
+// the lowest nested call to the function is done.
+// TODO: Change name to "vs_push_func_args".
 void vs_set_func_args(node_variable_stack_t *vs, node_function_definition_t *varFuncDef, node_func_args_t *funcArgs)
 {
   ASSERT_NULL(vs);
@@ -925,6 +1056,11 @@ void vs_set_func_args(node_variable_stack_t *vs, node_function_definition_t *var
     vs_set_func_arg_expression(vs, &varFuncDef->name, &varFuncDef->args.items[i], funcArgs->items[i]);
 }
 
+// TODO:
+// Change from a single expression inside a function argument variable to a stack of expressions
+// to handle recursive calls to the function. Else the argument variable gets reset as soon as
+// the lowest nested call to the function is done.
+// TODO: Change name to "vs_pop_func_args".
 void vs_reset_func_args(node_variable_stack_t *vs, node_function_definition_t *varFuncDef)
 {
   ASSERT_NULL(vs);
@@ -1994,12 +2130,26 @@ double node_constant_to_value(arena_t *arena, node_variable_stack_t *vs, node_t 
       return 0;
     }
 
-    if (vs_call_stack_name_exists(callStack, varName, CSI_GLOBAL_VAR))
+    if (!vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, varName))
     {
       *isError = true;
       E_ERROR_SS(node->pos, "Recursion in '" SS_FMT "' detected!", varName);
       return 0;
     }
+
+    // TODO: REMOVE!
+    // printf("VAR-NAME = " SS_FMT ", EXPRESSION = %s\n", SS_ARG(varName), variable->expression == NULL ? "NULL" : "VALID");
+    // if (variable->expression)
+    //   print_node(arena, vs, variable->expression, false);
+    // print_vs_call_stack(callStack);
+    // if (!variable->expression)
+    //   fprintf(stderr, "INVALD STATE IN VAR-NAME '" SS_FMT "' DETECTED\n", SS_ARG(varName));
+
+    // TODO: Fix!
+    // Function argument variables need to store a STACK of EXPRESSIONS rather than
+    // only one expression, when recursion should be enabled.
+    // For this to fail, recursion max depth must be greater than 1.
+    ASSERT_NULL(variable->expression);
 
     vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
     node_t *resNode = ast_eval_ex(arena, vs, variable->expression, callStack);
@@ -2579,7 +2729,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_stack_t *vs, node_t *expr, vs_
         return NULL;
       }
 
-      if (vs_call_stack_name_exists(callStack, funcName, CSI_FUNC_DEF_VAR))
+      if (!vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_DEF_VAR, funcName))
       {
         E_ERROR_SS(expr->pos, "Recursion in '" SS_FMT "' detected!", funcName);
         return NULL;
@@ -2783,7 +2933,7 @@ void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *node, bool
         {
           printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
 
-          if (vs_call_stack_name_exists(callStack, &variable->as.varDef, CSI_GLOBAL_VAR))
+          if (!vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, &variable->as.varDef))
           {
             printf(" -> \033[31m[Recursion Detected]\033[0m");
             break;
@@ -2858,8 +3008,11 @@ void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *node, bool
         break;
       }
 
-      if (vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_VAR) ||
-          vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_DEF_VAR))
+      // TODO: Rethink and test!
+      // if (vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_VAR) ||
+      //     vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_DEF_VAR))
+      if (!vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_VAR, &funcNode->as.variableName) ||
+          !vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_DEF_VAR, &funcNode->as.variableName))
       {
         printf("(...) -> \033[31m[Recursion Detected]\033[0m");
         isError = true;

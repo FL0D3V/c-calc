@@ -169,7 +169,7 @@ e_config_flags specific_prog_mode_conf_to_config_flag(e_specific_program_mode_co
 bool get_specific_program_config_ex(e_global_program_mode mode, e_specific_program_mode_config specificConfig);
 bool get_current_specific_program_config(e_specific_program_mode_config specificConfig);
 
-e_global_program_mode _globalProgramMode = GPM_SINGLE_CLI_EXPRESSION_ARG;
+static e_global_program_mode _globalProgramMode = GPM_SINGLE_CLI_EXPRESSION_ARG;
 
 // Used for changing the program mode.
 bool change_global_program_mode(e_global_program_mode mode)
