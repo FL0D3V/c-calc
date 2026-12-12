@@ -39,14 +39,14 @@ struct command
   command_run_func run;
 };
 
-static bool math_run(const command_t *self, const char *programName, int argc, char **argv);
-static bool cli_run(const command_t *self, const char *programName, int argc, char **argv);
-static bool help_run(const command_t *self, const char *programName, int argc, char **argv);
-static bool version_run(const command_t *self, const char *programName, int argc, char **argv);
-static bool test_run(const command_t *self, const char *programName, int argc, char **argv);
-static bool system_test_run(const command_t *self, const char *programName, int argc, char **argv);
+bool math_run(const command_t *self, const char *programName, int argc, char **argv);
+bool cli_run(const command_t *self, const char *programName, int argc, char **argv);
+bool help_run(const command_t *self, const char *programName, int argc, char **argv);
+bool version_run(const command_t *self, const char *programName, int argc, char **argv);
+bool test_run(const command_t *self, const char *programName, int argc, char **argv);
+bool system_test_run(const command_t *self, const char *programName, int argc, char **argv);
 
-static command_t commands[] = {
+command_t commands[] = {
     {
         .name = "input",
         .signature = "[OPTIONS] [EXPRESSION...]",
@@ -88,7 +88,7 @@ static command_t commands[] = {
     },
 };
 
-static void print_command_usage(FILE *sink, const command_t *command, const char *program_name, void *c)
+void print_command_usage(FILE *sink, const command_t *command, const char *program_name, void *c)
 {
   fprintf(sink, "Usage:\n");
   fprintf(sink, "    %s %s", program_name, command->name);
@@ -119,7 +119,7 @@ static void print_command_usage(FILE *sink, const command_t *command, const char
   }
 }
 
-static void print_available_commands(FILE *sink, const char *programName, bool deprecated)
+void print_available_commands(FILE *sink, const char *programName, bool deprecated)
 {
   const size_t arrLen = ARRAY_LEN(commands);
 
@@ -155,7 +155,7 @@ static void print_available_commands(FILE *sink, const char *programName, bool d
   fprintf(sink, "Use `%s <COMMAND> -h` to learn more about a command.\n", programName);
 }
 
-static void print_detail_info(const char *arg)
+void print_detail_info(const char *arg)
 {
   bool found = false;
 
@@ -186,7 +186,7 @@ static void print_detail_info(const char *arg)
     fprintf(stderr, "ERROR: Unknown value '%s'! Only buildin functions or constants are supported.\n", arg);
 }
 
-static void load_linker_file(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose)
+void load_linker_file(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(input);
@@ -221,7 +221,7 @@ static void load_linker_file(arena_t *arena, string_slice_t *input, node_variabl
   }
 }
 
-static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose, bool usePrefixEqualsSign)
+bool execute_math_expression(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose, bool usePrefixEqualsSign)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(input);
@@ -266,7 +266,7 @@ static bool execute_math_expression(arena_t *arena, string_slice_t *input, node_
   return true;
 }
 
-static bool load_file_into_string_slice(arena_t *arena, const char *fileName, string_slice_t *out)
+bool load_file_into_string_slice(arena_t *arena, const char *fileName, string_slice_t *out)
 {
   string_view_t linkerFileView = {0};
 
@@ -282,7 +282,7 @@ static bool load_file_into_string_slice(arena_t *arena, const char *fileName, st
   return true;
 }
 
-static bool math_run(const command_t *self, const char *programName, int argc, char **argv)
+bool math_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool verbose = false;
   bool help = false;
@@ -453,7 +453,7 @@ typedef struct
   const char *description;
 } cli_command_t;
 
-static cli_command_t cliCommands[] = {
+cli_command_t cliCommands[] = {
     {
         .type = CLI_HELP,
         .name = "help",
@@ -487,7 +487,7 @@ e_cli_command_type cli_command_type_from_cstr(const char *cstr)
   return CLI_ERROR;
 }
 
-static void print_available_cli_commands()
+void print_available_cli_commands()
 {
   const size_t arrLen = ARRAY_LEN(cliCommands);
 
@@ -502,7 +502,7 @@ static void print_available_cli_commands()
   }
 }
 
-static bool cli_run(const command_t *self, const char *programName, int argc, char **argv)
+bool cli_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool help = false;
 
@@ -663,7 +663,7 @@ defer:
   return true;
 }
 
-static bool version_run(const command_t *self, const char *programName, int argc, char **argv)
+bool version_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool help = false;
 
@@ -714,14 +714,14 @@ static bool version_run(const command_t *self, const char *programName, int argc
   return true;
 }
 
-static void print_available_operators()
+void print_available_operators()
 {
   printf("Supported operators [USAGE, NAME]:\n");
   for (size_t i = 0; i < OP_COUNT; ++i)
     printf("    \033[30m%-*c\033[0m   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
 }
 
-static void print_available_function()
+void print_available_function()
 {
   size_t maxWidth = max_cstr_len_from_arr(functionTypeIdentifiers, FT_COUNT);
 
@@ -730,7 +730,7 @@ static void print_available_function()
     printf("    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, functionTypeIdentifiers[i], functionTypeDescriptions[i]);
 }
 
-static void print_available_math_constants()
+void print_available_math_constants()
 {
   size_t maxWidth = max_cstr_len_from_arr(mathConstantTypeIdentifiers, MC_COUNT);
 
@@ -739,7 +739,7 @@ static void print_available_math_constants()
     printf("    \033[30m%-*s\033[0m   %s\n", (int)maxWidth, mathConstantTypeIdentifiers[i], mathConstantTypeNames[i]);
 }
 
-static void print_program_config_help()
+void print_program_config_help()
 {
   printf("\033[36mConfiguration & mode descriptions:\033[0m\n\n");
 
@@ -778,7 +778,7 @@ static void print_program_config_help()
   }
 }
 
-static bool help_run(const command_t *self, const char *programName, int argc, char **argv)
+bool help_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool help = false;
   bool deprecated = false;
@@ -856,7 +856,7 @@ static bool help_run(const command_t *self, const char *programName, int argc, c
   return false;
 }
 
-static bool test_run(const command_t *self, const char *programName, int argc, char **argv)
+bool test_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool verbose = false;
   bool help = false;
@@ -1123,7 +1123,7 @@ static bool test_run(const command_t *self, const char *programName, int argc, c
   return testsResult;
 }
 
-static bool system_test_run(const command_t *self, const char *programName, int argc, char **argv)
+bool system_test_run(const command_t *self, const char *programName, int argc, char **argv)
 {
   bool verbose = false;
   bool help = false;

@@ -18,26 +18,27 @@
 
 typedef enum
 {
-  GPM_SINGLE_CLI_EXPRESSION_ARG,
-  GPM_FULL_CLI,
-  GPM_EXPRESSION_FILE,
-  GPM_LINKER_FILE,
+    GPM_SINGLE_CLI_EXPRESSION_ARG,
+    GPM_FULL_CLI,
+    GPM_EXPRESSION_FILE,
+    GPM_LINKER_FILE,
 
-  GPM_COUNT
+    GPM_COUNT
 } e_global_program_mode;
 
 static_assert(GPM_COUNT == 4, "Amount of global-program-modes have changed");
 
-#define ASSERT_PROGRAM_MODE(mode) assert((mode) < GPM_COUNT && "Invalid program-mode!")
+#define ASSERT_PROGRAM_MODE(mode) \
+    assert((mode) < GPM_COUNT && "Invalid program-mode!")
 
-static const char *globalProgramModeNames[GPM_COUNT] = {
+const char *globalProgramModeNames[GPM_COUNT] = {
     [GPM_SINGLE_CLI_EXPRESSION_ARG] = "Single CLI expression mode",
     [GPM_FULL_CLI] = "Full CLI mode",
     [GPM_EXPRESSION_FILE] = "Expression file mode",
     [GPM_LINKER_FILE] = "Linker file mode",
 };
 
-static const char *globalProgramModeDescriptions[GPM_COUNT] = {
+const char *globalProgramModeDescriptions[GPM_COUNT] = {
     [GPM_SINGLE_CLI_EXPRESSION_ARG] =
         "This mode is used when using an expression as an cli argument.\n"
         "For simple direct execution of an expression given to the program\n"
@@ -67,51 +68,33 @@ static const char *globalProgramModeDescriptions[GPM_COUNT] = {
         "before executing a given expression so the user can use the\n"
         "definitions in the linked files in it."};
 
-static e_global_program_mode _globalProgramMode = GPM_SINGLE_CLI_EXPRESSION_ARG;
-
-// Used for changing the program mode.
-bool change_global_program_mode(e_global_program_mode mode)
-{
-  ASSERT_PROGRAM_MODE(mode);
-  if (_globalProgramMode == mode)
-    return false;
-  _globalProgramMode = mode;
-  return true;
-}
-
 typedef enum
 {
-  CF_EXPRESSION_EVALUATION_ALLOWED = (1u << 0),
-  CF_COMMENTS_ALLOWED = (1u << 1),
-  CF_SPLIT_INTO_MULTI_LINES_ALLOWED = (1u << 2),
-  CF_VARIABLE_DEFINITIONS_ALLOWED = (1u << 3),
-  CF_FUNCTION_DEFINITIONS_ALLOWED = (1u << 4),
+    CF_EXPRESSION_EVALUATION_ALLOWED = (1u << 0),
+    CF_COMMENTS_ALLOWED = (1u << 1),
+    CF_SPLIT_INTO_MULTI_LINES_ALLOWED = (1u << 2),
+    CF_VARIABLE_DEFINITIONS_ALLOWED = (1u << 3),
+    CF_FUNCTION_DEFINITIONS_ALLOWED = (1u << 4),
 } e_config_flags;
 
 // Needs to be in the same layout as the 'e_config_flags'.
 typedef enum
 {
-  SPMC_EXPR_EVAL_ALLOWED,
-  SPMC_COMMENTS_ALLOWED,
-  SPMC_SPLIT_INTO_MULTI_LINES_ALLOWED,
-  SPMC_VAR_DEF_ALLOWED,
-  SPMC_FUNC_DEF_ALLOWED,
+    SPMC_EXPR_EVAL_ALLOWED,
+    SPMC_COMMENTS_ALLOWED,
+    SPMC_SPLIT_INTO_MULTI_LINES_ALLOWED,
+    SPMC_VAR_DEF_ALLOWED,
+    SPMC_FUNC_DEF_ALLOWED,
 
-  SPMC_COUNT
+    SPMC_COUNT
 } e_specific_program_mode_config;
 
 static_assert(SPMC_COUNT == 5, "Amount of specific-program-mode-config has changed");
 
-#define ASSERT_SPECIFIC_CONFIG(specificConfig) assert((specificConfig) < SPMC_COUNT && "Invalid config!")
+#define ASSERT_SPECIFIC_CONFIG(specificConfig) \
+    assert((specificConfig) < SPMC_COUNT && "Invalid config!")
 
-static inline e_config_flags specific_prog_mode_conf_to_config_flag(e_specific_program_mode_config config)
-{
-  ASSERT_SPECIFIC_CONFIG(config);
-
-  return (e_config_flags)(1u << (int)config);
-}
-
-static const char *specificProgramModeConfigNames[SPMC_COUNT] = {
+const char *specificProgramModeConfigNames[SPMC_COUNT] = {
     [SPMC_EXPR_EVAL_ALLOWED] = "Expression Evaluation",
     [SPMC_COMMENTS_ALLOWED] = "Comments",
     [SPMC_SPLIT_INTO_MULTI_LINES_ALLOWED] = "Expression Line Splitting",
@@ -119,7 +102,7 @@ static const char *specificProgramModeConfigNames[SPMC_COUNT] = {
     [SPMC_FUNC_DEF_ALLOWED] = "Function Definitions",
 };
 
-static const char *specificProgramModeConfigDescriptions[SPMC_COUNT] = {
+const char *specificProgramModeConfigDescriptions[SPMC_COUNT] = {
     [SPMC_EXPR_EVAL_ALLOWED] =
         "Are expressions allowed to be evaluated.\n"
         "The expression which should get evaluated uses f.e. all variables\n"
@@ -181,18 +164,42 @@ const e_config_flags globalProgramModeConfigurations[GPM_COUNT] =
                              CF_FUNCTION_DEFINITIONS_ALLOWED),
 };
 
+bool change_global_program_mode(e_global_program_mode mode);
+e_config_flags specific_prog_mode_conf_to_config_flag(e_specific_program_mode_config config);
+bool get_specific_program_config_ex(e_global_program_mode mode, e_specific_program_mode_config specificConfig);
+bool get_current_specific_program_config(e_specific_program_mode_config specificConfig);
+
+e_global_program_mode _globalProgramMode = GPM_SINGLE_CLI_EXPRESSION_ARG;
+
+// Used for changing the program mode.
+bool change_global_program_mode(e_global_program_mode mode)
+{
+    ASSERT_PROGRAM_MODE(mode);
+    if (_globalProgramMode == mode)
+        return false;
+    _globalProgramMode = mode;
+    return true;
+}
+
+e_config_flags specific_prog_mode_conf_to_config_flag(e_specific_program_mode_config config)
+{
+    ASSERT_SPECIFIC_CONFIG(config);
+
+    return (e_config_flags)(1u << (int)config);
+}
+
 // Loads a specifc configuration from the currently set program mode.
 bool get_specific_program_config_ex(e_global_program_mode mode, e_specific_program_mode_config specificConfig)
 {
-  ASSERT_PROGRAM_MODE(mode);
-  ASSERT_SPECIFIC_CONFIG(specificConfig);
+    ASSERT_PROGRAM_MODE(mode);
+    ASSERT_SPECIFIC_CONFIG(specificConfig);
 
-  return is_bit_set(globalProgramModeConfigurations[mode], specific_prog_mode_conf_to_config_flag(specificConfig));
+    return is_bit_set(globalProgramModeConfigurations[mode], specific_prog_mode_conf_to_config_flag(specificConfig));
 }
 
 bool get_current_specific_program_config(e_specific_program_mode_config specificConfig)
 {
-  return get_specific_program_config_ex(_globalProgramMode, specificConfig);
+    return get_specific_program_config_ex(_globalProgramMode, specificConfig);
 }
 
 #endif // _CONFIG_H_

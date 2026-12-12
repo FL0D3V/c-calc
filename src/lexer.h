@@ -715,18 +715,18 @@ void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value,
   arena_da_append(arena, tokenizer, token);
 }
 
-static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
-static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
-static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
-static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
-static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
+bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
+bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
+bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
+bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
+bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer);
 
-static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss);
+void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss);
 tokenizer_t tokenizer_execute_ss(arena_t *arena, string_slice_t *ss);
 tokenizer_t tokenizer_execute_cstr(arena_t *arena, const char *input);
 void tokenizer_print(tokenizer_t *tokenizer);
 
-static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
+bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(ss);
@@ -745,7 +745,7 @@ static bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *token
 }
 
 // Used for skipping comments
-static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
+bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(ss);
@@ -792,7 +792,7 @@ static bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   return true;
 }
 
-static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
+bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(ss);
@@ -825,7 +825,7 @@ static bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeniz
 }
 
 // Tokenizes a collection of characters into an identifier which are not whitespace or literals.
-static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
+bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(ss);
@@ -867,7 +867,7 @@ static bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tok
 }
 
 // Tokenizes a single character literal if valid.
-static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
+bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(ss);
@@ -890,7 +890,7 @@ static bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokeni
   return isLiteral;
 }
 
-static void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss)
+void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(tokenizer);
@@ -1022,7 +1022,7 @@ typedef enum
 
 static_assert(TT_COUNT == 7, "Amount of token-types have changed");
 
-static const char *tokenTypeNames[TT_COUNT] = {
+const char *tokenTypeNames[TT_COUNT] = {
     [TT_NUMBER] = "Number",
     [TT_OPERATOR] = "Operator",
     [TT_PAREN] = "Parenthesis",
@@ -1062,7 +1062,7 @@ typedef struct
 
 typedef bool (*lex_comparator_func)(lexer_t *lexer, token_t *current, size_t pos);
 
-static void lexer_append(arena_t *arena, lexer_t *lexer, token_t token)
+void lexer_append(arena_t *arena, lexer_t *lexer, token_t token)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
@@ -1070,7 +1070,7 @@ static void lexer_append(arena_t *arena, lexer_t *lexer, token_t token)
   arena_da_append(arena, lexer, token);
 }
 
-static token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
+token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
 {
   string_view_t view = currTok != NULL ? string_view_new(ss_get_current_ptr(&currTok->value), currTok->value.len) : string_view_new(NULL, 0);
 
@@ -1082,7 +1082,7 @@ static token_t base_token(e_token_type type, line_pos_t pos, input_token_t *curr
 }
 
 // TODO: Maybe implement different types (int, double, matrix, ...)
-static token_t token_number(double value, input_token_t *currTok)
+token_t token_number(double value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
@@ -1090,7 +1090,7 @@ static token_t token_number(double value, input_token_t *currTok)
   return token;
 }
 
-static token_t token_operator(e_operator_type value, input_token_t *currTok)
+token_t token_operator(e_operator_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_OPERATOR, currTok->pos, currTok);
@@ -1098,7 +1098,7 @@ static token_t token_operator(e_operator_type value, input_token_t *currTok)
   return token;
 }
 
-static token_t token_paren(e_paren_type value, input_token_t *currTok)
+token_t token_paren(e_paren_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_PAREN, currTok->pos, currTok);
@@ -1106,7 +1106,7 @@ static token_t token_paren(e_paren_type value, input_token_t *currTok)
   return token;
 }
 
-static token_t token_literal(e_common_literal_type value, input_token_t *currTok)
+token_t token_literal(e_common_literal_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_LITERAL, currTok->pos, currTok);
@@ -1114,7 +1114,7 @@ static token_t token_literal(e_common_literal_type value, input_token_t *currTok
   return token;
 }
 
-static token_t token_symbol(string_slice_t value, input_token_t *currTok)
+token_t token_symbol(string_slice_t value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_SYMBOL, currTok->pos, currTok);
@@ -1122,13 +1122,13 @@ static token_t token_symbol(string_slice_t value, input_token_t *currTok)
   return token;
 }
 
-static token_t token_eol(input_token_t *currTok)
+token_t token_eol(input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   return base_token(TT_EOL, currTok->pos, currTok);
 }
 
-static token_t token_eof(line_pos_t pos)
+token_t token_eof(line_pos_t pos)
 {
   return base_token(TT_EOF, pos, NULL);
 }
