@@ -6,35 +6,61 @@ PI = test * 20
 test = 2 * 5 + a
 
 # Another comment.
-a = (2 ^ 3) + func(20, 10, 5)
+a = 2 ^ 3 + func(20, 10, 5)
 
-func(x,y,z) = (1 * x) + (2 * y) - (3 * z)
+func(x, y, z) = 1 * x + 2 * y - 3 * z
 
 # A test function.
 testFunc(s) = 10 + PI + s
 
-
-= (func(1+1, 2+2, 3+3) * test + 10 + (PI * 2)) + testFunc(a + (PI ^ 2))
+= (func(1+1, 2+2, 3+3) * test + 10 + (PI * 2)) + testFunc(a + PI ^ 2)
+# -> ((1*2 + 2*4 - 3*6) * (2 * 5 + (2^3 + (1*20 + 2*10 - 3*5))) + 10 + (PI * 2)) + (10 + PI + ((2^3 + (1*20 + 2*10 - 3*5)) + (PI ^ 2)))
+# >>> -271.705618
+# CORRECT
 
 = 10 + 20 * PI
+# >>> 72.831853
+# CORRECT
+
 = 10 + 20 * 5 # This is a test
+# >>> 110.000000
+# CORRECT
+
 = 4 * 3 - EC
+# >>> 11.422784
+# CORRECT
 
 # This expression checks if the program catches recursive var calls.
 = 10 - func(10, PI, a * 10)
+# -> 10 - ((1 * 10) + (2 * PI) - (3 * ((2^3) + ((1*20) + (2*10) - (3*5))) * 10))
+# >>> 983.716815
+# CORRECT
 
 recursiveCheck(x, y) = 2 * x - y
 
 c = 100 - recursiveCheck(4, 3)
 
 = 10 + recursiveCheck(5, 2)
+# -> 10 + (2 * 5 - 2)
+# >>> 18.000000
+# CORRECT
 
-# TODO: The argument 'x' gets set to GLOBAL-VAR instead of FUNC-ARG inside 'c'.
 = 10 - recursiveCheck(10 + c, 2)
+# -> 10 - (2 * (10 + (100 - (2 * 4 - 3))) - 2)
+# >>> -198.000000
+# CORRECT
 
 = PI
+# >>> 3.141593
+# CORRECT
 
-# TODO: When this variable is called 'x' the func arg 'x' from 'recursiveCheck' changes to GLOBAL-VAR instead of FUNC-ARG.
 x = 10 * PI + x
+
 = x - 5
+# >>> ERROR
+# CORRECT
+
 = c + 5
+# -> (100 - (2 * 4 - 3)) + 5
+# >>> 100.000000
+# CORRECT

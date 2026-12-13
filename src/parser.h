@@ -492,10 +492,6 @@ void node_function_argument_expression_stack_pop(function_argument_expression_st
   stack->count--;
 }
 
-// TODO:
-// Change from a single expression inside a FUNCTION-ARGUMENT-VARIABLE to a stack of expressions
-// to handle recursive calls to the function. Else the argument variable gets reset as soon as
-// the lowest nested call to the function is done.
 typedef struct
 {
   // The name of the function to which this function argument variable belongs to.
@@ -848,9 +844,6 @@ bool vs_call_stack_push(arena_t *arena, vs_call_stack_t *stack, string_slice_t *
 
   string_view_t name = string_view_new(ss_get_current_ptr(value), value->len - ss_current_cursor(value));
 
-  // TODO: Remove!
-  // printf("CALL-STACK-PUSH(%zu): TYPE='%s', NAME='" SV_FMT "'\n", stack->count + 1, vsCallStackItemTypeNames[type], SV_ARG(&name));
-
   return vs_call_stack_recursion_depth_counter_push(arena, &stack->recursionDepthCounter, type, name);
 }
 
@@ -868,9 +861,6 @@ void vs_call_stack_pop(vs_call_stack_t *stack)
   vs_call_stack_item_t *item = vs_call_stack_current(stack);
 
   string_view_t name = string_view_new(ss_get_current_ptr(item->value), item->value->len - ss_current_cursor(item->value));
-
-  // TODO: Remove!
-  // printf("CALL-STACK-POP(%zu): TYPE='%s', NAME='" SV_FMT "'\n", stack->count + 1, vsCallStackItemTypeNames[item->type], SV_ARG(&name));
 
   vs_call_stack_recursion_depth_counter_pop(&stack->recursionDepthCounter, item->type, name);
 
@@ -926,7 +916,6 @@ void print_vs_call_stack(vs_call_stack_t *stack)
 
   if (stack->count == 0)
   {
-    printf("\n");
     printf("Call-Stack is empty!\n");
     return;
   }
@@ -2169,17 +2158,8 @@ double node_constant_to_value(arena_t *arena, node_variable_store_t *vs, node_t 
 
     node_variable_t *variable = NULL;
 
-    // TODO: The variable type finding does not work correctly right now! See: ./examples/basic01/input01.eval
-
-    // BEGIN VARIABLE FINDING!
-
     // Check if the variable is a local function argument.
-    bool lastIsArgVar = false;
-    if (callStack->count > 1 && vs_call_stack_at(callStack, callStack->count - 1)->type == CSI_FUNC_ARG_VAR)
-      lastIsArgVar = true;
-
-    if (!lastIsArgVar &&
-        !vs_call_stack_name_exists(callStack, varName, CSI_FUNC_ARG_VAR))
+    if (!vs_call_stack_empty(callStack) && vs_call_stack_current(callStack)->type != CSI_FUNC_ARG_VAR)
       variable = vs_find_variable_func_arg(vs, varName, callStack);
 
     bool isFuncArg = variable != NULL;
@@ -2194,8 +2174,6 @@ double node_constant_to_value(arena_t *arena, node_variable_store_t *vs, node_t 
       variable = vs_find_variable_func_arg(vs, varName, callStack);
       isFuncArg = true;
     }
-
-    // END VARIABLE FINDING.
 
     if (!variable)
     {
