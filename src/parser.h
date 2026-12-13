@@ -175,7 +175,8 @@ typedef struct
 // typedef enum
 // {
 //   CVT_INTEGER,
-//   CVT_DECIMAL,
+//   CVT_DOUBLE,
+//   // CVT_ARRAY, CVT_MATRIX, ...
 
 //   CVT_COUNT,
 // } e_constant_value_type;
@@ -185,12 +186,12 @@ typedef struct
 // typedef union
 // {
 //   int integer;
+//   // TODO: Maybe change to big number type!
 //   double decimal;
-//   // ... Matrix, ...
+//   // Array, Matrix, ...
 // } u_constant_value_as;
 
-// // TODO: Maybe implement different types (int, double, matrix, ...)
-// // TODO: Maybe change to big number type!
+// // TODO: Maybe implement different types (long, double, array, matrix, ...)
 // typedef struct
 // {
 //   e_constant_value_type type;
@@ -201,6 +202,7 @@ typedef union
 {
   // TODO: Implement!
   // constant_value_t value;
+  // TODO: Maybe change to big number type!
   double value;
   e_math_constant_type buildinConstant;
   string_slice_t variableName;
@@ -1554,7 +1556,7 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
 
   if (lex_current_is(lexer, TT_NUMBER))
   {
-    // TODO: Maybe implement different types (int, double, matrix, ...)
+    // TODO: Maybe implement different types (int, double, array, matrix, ...)
     constant = node_constant_value(token->as.number);
     found = true;
   }
@@ -3008,9 +3010,6 @@ void print_node_ex(arena_t *arena, node_variable_stack_t *vs, node_t *node, bool
         break;
       }
 
-      // TODO: Rethink and test!
-      // if (vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_VAR) ||
-      //     vs_call_stack_name_exists(callStack, &funcNode->as.variableName, CSI_FUNC_DEF_VAR))
       if (!vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_VAR, &funcNode->as.variableName) ||
           !vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_DEF_VAR, &funcNode->as.variableName))
       {

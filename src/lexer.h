@@ -289,6 +289,9 @@ bool ss_is_math_constant(string_slice_t *ss)
 // TODO:
 // - Maybe "fmod(a, b)"
 // - Maybe "fabs(a)"
+// - Maybe implement a ranged integral calculation.
+// - Maybe implement a ranged sum function.
+// - Maybe implement other ranged functions like min, max and inflection-point
 typedef enum
 {
   FT_SQRT,
@@ -1034,7 +1037,7 @@ const char *tokenTypeNames[TT_COUNT] = {
 
 typedef union
 {
-  // TODO: Maybe implement different types (int, double, matrix, ...)
+  // TODO: Maybe implement different types (int, double, ...)
   // TODO: Maybe change to big number type!
   double number;
   e_operator_type op;
@@ -1081,7 +1084,7 @@ token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
   };
 }
 
-// TODO: Maybe implement different types (int, double, matrix, ...)
+// TODO: Maybe implement different types (int, double, ...)
 token_t token_number(double value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);

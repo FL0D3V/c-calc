@@ -22,9 +22,14 @@
 - [X] Complex CLI interface with the possibility to enter multiple math expressions without having to restart the program. Here you could run the program and the program starts in full mode and expects a math expression per entered line. This goes hand in hand with the file parsing because it should work exactly the same. You just enter each line while it is running and get instant parsing errors if there are any.
 - [X] Implement comments for files. These should only work in file mode. Comments would look like '... # COMMENT GOES HERE AND TAKES THE REST OF THE LINE.'.
 - [X] Implement a linker, so often used functions can be pre written in one or multiple files, which only contain variable- and function-definitions for easy reusability. This would make it possible to use more complex and custom variables and functions in f.e single-mode where only the fewest features are active. The variables can also be used because they would work exactly the same way as the pre defined math-constants. Same with functions, because they also work the same way like the pre defined functions. The linking could be used with a specific cli command like '-l <FILE>' and could allow multiple calls for linking one or many different files. The linker than loads everything in memory and pre parses all definitions, so that the user input can be combined like it would be just a single file.
+- [X] Recursion detection.
+- [ ] Recursion detection with max stack size greater 1.
+- [ ] Different constant value types, not only double. For example: double, int, array, matrix, ...
+- [ ] Implement array and matrix functions.
 - [ ] Implement equations with '=='. With this you could write f.e '5 + 10 == 20 - 5' and get f.e. 'true' or 'false'. Can later also be used for solving math equations for a specific variable. Also it can later be used to assign variables or custom function definitions.
 - [ ] Summation function ∑: 'sum(i, n, expr)'. Sum of 'expr' from 'i' to 'n'. 'i' should be usable from inside the 'expr'.
 - [ ] Product function ∏(): 'prod(i, n, expr)'. Product of 'expr' from 'i' to 'n'. 'i' should be usable from inside the 'expr'.
+- [ ] Ranged integral function.
 - [ ] Solving math expressions with variables and assignments.
 - [ ] Implement new-line capabilities for files to break up a long math expression or f.e. function assignment into multiple lines. For this the '\' literal could be used like in c makros. The definitions would work exactly the same way as in a single line but it is easier to read and use in files. This should only work in files not in the cli.
 
@@ -48,4 +53,15 @@ All planned functions. Some might need reconsiderations before implementation.
 - [X] sqrt(x): Returns the square root of x.
 - [X] max(a, b): Returns the highest value of the two.
 - [X] min(a, b): Returns the smallest value of the two.
+- [X] cbrt(x): Returns the 3rd square root of x.
+- [X] hypot(x): Returns the save hypotenuse of x and y.
+- [X] exp2(x): Returns the value of 2 raised to the power of x.
+- [X] expm1(x): Returns EN raised to the power x minus one: EN^x-1. Could have higher accuracy with small values then: exp(x) - 1.
+- [X] round(x): Round to nearest, half away from zero.
+- [X] floor(x): Takes a real number x and returns the greatest integer less than or equal to x.
+- [X] ceil(x): Maps a real number x to the smallest integer greater than or equal to x.
 - [ ] ldexp(x, exponent: int): Returns x multiplied by 2 raised to the power of exponent.
+- [ ] Example: integral(a, b, expr(x), x): Returns the ranged integral from a to b.
+- [ ] Example: maxr(a, b, expr(x), x): Returns the maximum between a and b.
+- [ ] Example: minr(a, b, expr(x), x): Returns the minimum between a and b.
+- [ ] Example: inflectr(a, b, expr(x), x): Returns the inflection-point between a and b.

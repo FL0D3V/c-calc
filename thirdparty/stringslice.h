@@ -10,7 +10,6 @@
 #define SS_FMT "%.*s"
 #define SS_ARG(ss) (int)(ss)->len, (ss)->src
 
-// TODO: Implement line position!
 typedef struct
 {
   size_t row;
