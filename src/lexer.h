@@ -215,7 +215,7 @@ const char *mathConstantTypeIdentifiers[MC_COUNT] = {
 const double mathConstantTypeValues[MC_COUNT] = {
     [MC_PI] = 3.141592653589793,  // Ratio of a circle's circumference to its diameter.
     [MC_TAU] = 6.283185307179586, // Ratio of a circle's circumference to its radius. Equivalent to 2 PI.
-    [MC_PHI] = 1.618033988749894, // The golden ration "(1 + sqrt(5)) / 5"
+    [MC_PHI] = 1.618033988749894, // The golden ration "(1 + sqrt(5)) / 2"
     [MC_EULERS_NUMBER] = 2.718281828459045,
     [MC_EULERS_CONSTANT] = 0.577215664901532,
     [MC_OMEGA_CONSTANT] = 0.567143290409783,
@@ -287,6 +287,7 @@ bool ss_is_math_constant(string_slice_t *ss)
 }
 
 // TODO:
+// - Maybe "ldexp(x, exponent: int)": Returns x multiplied by 2 raised to the power of exponent.
 // - Maybe "fmod(a, b)"
 // - Maybe "fabs(a)"
 // - Maybe implement a ranged integral calculation.
@@ -305,6 +306,7 @@ typedef enum
   FT_ROUND,
   FT_FLOOR,
   FT_CEIL,
+  FT_LDEXP,
 
   FT_SIN,
   FT_ASIN,
@@ -326,7 +328,7 @@ typedef enum
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 23, "Amount of function-types have changed");
+static_assert(FT_COUNT == 24, "Amount of function-types have changed");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -341,6 +343,7 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     [FT_ROUND] = "round",
     [FT_FLOOR] = "floor",
     [FT_CEIL] = "ceil",
+    [FT_LDEXP] = "ldexp",
     // Sin
     [FT_SIN] = "sin",
     [FT_ASIN] = "asin",
@@ -364,14 +367,15 @@ const char *functionTypeNames[FT_COUNT] = {
     [FT_SQRT] = "Square-Root",
     [FT_CBRT] = "3rd Square-Root",
     [FT_HYPOT] = "Hypotenuse(x, y)",
-    [FT_EXP] = "EN^x",
-    [FT_EXP2] = "2^x",
-    [FT_EXPM1] = "EN^x-1",
+    [FT_EXP] = "EN ^ x",
+    [FT_EXP2] = "2 ^ x",
+    [FT_EXPM1] = "EN ^ x - 1",
     [FT_MIN] = "Minimum",
     [FT_MAX] = "Maximum",
     [FT_ROUND] = "Round",
     [FT_FLOOR] = "Floor",
     [FT_CEIL] = "Ceil",
+    [FT_LDEXP] = "x * 2 ^ exponent",
     // Sin
     [FT_SIN] = "Sinus",
     [FT_ASIN] = "Arcus-Sinus",
@@ -403,6 +407,7 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_ROUND] = "Round to nearest, half away from zero.",
     [FT_FLOOR] = "Takes a real number x and returns the greatest integer less than or equal to x.",
     [FT_CEIL] = "Maps a real number x to the smallest integer greater than or equal to x.",
+    [FT_LDEXP] = "Returns x multiplied by 2 raised to the power of exponent.",
     // Sin
     [FT_SIN] = "Returns the sine of a radian angle x.",
     [FT_ASIN] = "Returns the arc sine of x in radians.",
@@ -1035,11 +1040,39 @@ const char *tokenTypeNames[TT_COUNT] = {
     [TT_EOF] = "EndOfFile",
 };
 
+typedef enum
+{
+  NVT_LONG,
+  NVT_DOUBLE,
+
+  NVT_COUNT
+} e_number_value_type;
+
+static_assert(NVT_COUNT == 2, "Amount of number-values-types have changed!");
+
+const char *numberValueTypeNames[NVT_COUNT] = {
+    [NVT_LONG] = "LONG",
+    [NVT_DOUBLE] = "DOUBLE",
+};
+
+// TODO: Maybe change to big number!
 typedef union
 {
-  // TODO: Maybe implement different types (int, double, ...)
+  long longNumber;
+  double doubleNumber;
+} u_number_value_as;
+
+typedef struct
+{
+  e_number_value_type type;
+  u_number_value_as as;
+} number_value_t;
+
+typedef union
+{
   // TODO: Maybe change to big number type!
-  double number;
+  // double number;
+  number_value_t number;
   e_operator_type op;
   e_paren_type paren;
   e_common_literal_type literal;
@@ -1084,12 +1117,21 @@ token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
   };
 }
 
-// TODO: Maybe implement different types (int, double, ...)
-token_t token_number(double value, input_token_t *currTok)
+token_t token_number_long(long value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
-  token.as.number = value;
+  token.as.number.type = NVT_LONG;
+  token.as.number.as.longNumber = value;
+  return token;
+}
+
+token_t token_number_double(double value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
+  token.as.number.type = NVT_DOUBLE;
+  token.as.number.as.doubleNumber = value;
   return token;
 }
 
@@ -1591,13 +1633,26 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     case IT_NUMBER:
     {
       number_res_t numRes = cstr_to_number_ex(ss_get_current_ptr(&currentToken->value), currentToken->value.len, false);
+
       line_pos_t errPos = add_cursor_to_line_pos(currentToken->pos, numRes.cursor);
+
       switch (numRes.errorCode)
       {
       case NCR_VALID:
       {
         // Number found.
-        lexer_append(arena, &lexer, token_number(numRes.result, currentToken));
+        switch (numRes.type)
+        {
+        case NRT_NOT_DECIMAL:
+          lexer_append(arena, &lexer, token_number_long(numRes.as.nonDecimalResult, currentToken));
+          break;
+        case NRT_DECIMAL:
+          lexer_append(arena, &lexer, token_number_double(numRes.as.decimalResult, currentToken));
+          break;
+        case NRT_COUNT:
+        default:
+          UNREACHABLE("Invalid number-res-type!");
+        }
       }
       break;
       case NCR_TOO_MANY_COMMAS:
@@ -1666,8 +1721,21 @@ void lexer_print(lexer_t *lexer)
     switch (token->type)
     {
     case TT_NUMBER:
-      printf("(" DOUBLE_PRINT_FORMAT ")", token->as.number);
-      break;
+    {
+      switch (token->as.number.type)
+      {
+      case NVT_LONG:
+        printf("(" LONG_PRINT_FORMAT ", %s)", token->as.number.as.longNumber, numberValueTypeNames[token->as.number.type]);
+        break;
+      case NVT_DOUBLE:
+        printf("(" DOUBLE_PRINT_FORMAT ", %s)", token->as.number.as.doubleNumber, numberValueTypeNames[token->as.number.type]);
+        break;
+      case NVT_COUNT:
+      default:
+        UNREACHABLE("Invalid number-value-type!");
+      }
+    }
+    break;
     case TT_OPERATOR:
       printf("(%s): precedence: %d, right-associative: %s", operatorTypeNames[token->as.op], operatorPrecedence[token->as.op], bool_cstr(operatorRightAssociative[token->as.op]));
       break;

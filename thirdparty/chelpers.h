@@ -111,9 +111,9 @@ size_t max_cstr_len_from_arr_offset(void *array, size_t count, size_t typeSize, 
 
 // Char functions
 
+#define LONG_PRINT_FORMAT "%ld"
 // TODO: Rethink!
-// #define DOUBLE_PRINT_FORMAT "%.05lf"
-#define DOUBLE_PRINT_FORMAT "%lf"
+#define DOUBLE_PRINT_FORMAT "%.05lf"
 #define DECIMAL_SEPERATOR_CHARACTER '.'
 
 bool c_is_decimal_seperator(char c)
@@ -169,13 +169,23 @@ bool is_not_only_bit_set(int flags, int bit)
 
 // Number functions
 
-static bool cstr_to_number_base(const char *cstr, size_t length, double *result)
+bool cstr_to_double(const char *cstr, size_t length, double *result)
 {
   assert(cstr);
   assert(result);
-
   char *endptr;
   *result = strtod(cstr, &endptr);
+  if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
+    return false;
+  return true;
+}
+
+bool cstr_to_long(const char *cstr, size_t length, long *result)
+{
+  assert(cstr);
+  assert(result);
+  char *endptr;
+  *result = strtol(cstr, &endptr, 10);
   if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
     return false;
   return true;
@@ -198,33 +208,61 @@ typedef enum
   NCR_COUNT
 } e_num_res_error_codes;
 
-static_assert(NCR_COUNT == 5, "Amount of number-check-return-values have changed");
+static_assert(NCR_COUNT == 5, "Amount of number-check-return-values have changed!");
 
-// TODO: Maybe implement a union with an int and double value. Could be used if some functions must use interger values.
+typedef enum
+{
+  NRT_NOT_DECIMAL,
+  NRT_DECIMAL,
+
+  NRT_COUNT
+} e_number_res_type;
+
+static_assert(NRT_COUNT == 2, "Amount of number-res-types have changed!");
+
+// TODO: Maybe change to big number!
+typedef union
+{
+  long nonDecimalResult;
+  double decimalResult;
+} u_number_res_as;
+
 typedef struct
 {
-  double result;
+  e_number_res_type type;
+  u_number_res_as as;
   size_t cursor;
   e_num_res_error_codes errorCode;
 } number_res_t;
 
-static number_res_t num_res_success(size_t cur, double value)
+number_res_t num_res_success_non_decimal(size_t cur, long value)
 {
   return (number_res_t){
       .errorCode = NCR_VALID,
+      .type = NRT_NOT_DECIMAL,
+      .as.nonDecimalResult = value,
       .cursor = cur,
-      .result = value,
   };
 }
 
-static number_res_t num_res_err_null()
+number_res_t num_res_success_decimal(size_t cur, double value)
+{
+  return (number_res_t){
+      .errorCode = NCR_VALID,
+      .type = NRT_DECIMAL,
+      .as.decimalResult = value,
+      .cursor = cur,
+  };
+}
+
+number_res_t num_res_err_null()
 {
   return (number_res_t){
       .errorCode = NCR_NULL_OR_EMPTY,
   };
 }
 
-static number_res_t num_res_err_too_many_commas(size_t cur)
+number_res_t num_res_err_too_many_commas(size_t cur)
 {
   return (number_res_t){
       .errorCode = NCR_TOO_MANY_COMMAS,
@@ -232,7 +270,7 @@ static number_res_t num_res_err_too_many_commas(size_t cur)
   };
 }
 
-static number_res_t num_res_err_comma_at_end(size_t cur)
+number_res_t num_res_err_comma_at_end(size_t cur)
 {
   return (number_res_t){
       .errorCode = NCR_COMMA_AT_END,
@@ -240,7 +278,7 @@ static number_res_t num_res_err_comma_at_end(size_t cur)
   };
 }
 
-static number_res_t num_res_err_not_a_number(size_t cur)
+number_res_t num_res_err_not_a_number(size_t cur)
 {
   return (number_res_t){
       .errorCode = NCR_NOT_A_NUMBER,
@@ -284,16 +322,30 @@ number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOp
     current++;
   }
 
-  // TODO: Maybe change to big number!
-  double number = 0.0;
+  if (decimalSeperatorFound)
+  {
+    double number = 0.0;
 
-  if (!cstr_to_number_base(cstr, len, &number))
-    UNREACHABLE("Error while converting a string to a number!");
+    if (!cstr_to_double(cstr, len, &number))
+      UNREACHABLE("Error while converting a string to a decimal number!");
 
-  if (handlePrefixOperator && prefixMinusFound)
-    number = 0 - number;
+    if (handlePrefixOperator && prefixMinusFound)
+      number = 0 - number;
 
-  return num_res_success(len, number);
+    return num_res_success_decimal(len, number);
+  }
+  else
+  {
+    long number = 0.0;
+
+    if (!cstr_to_long(cstr, len, &number))
+      UNREACHABLE("Error while converting a string to a non decimal number!");
+
+    if (handlePrefixOperator && prefixMinusFound)
+      number = 0 - number;
+
+    return num_res_success_non_decimal(len, number);
+  }
 }
 
 number_res_t cstr_to_number(const char *cstr, bool handlePrefixOperator)
