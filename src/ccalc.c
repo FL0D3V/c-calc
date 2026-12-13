@@ -186,7 +186,7 @@ void print_detail_info(const char *arg)
     fprintf(stderr, "ERROR: Unknown value '%s'! Only buildin functions or constants are supported.\n", arg);
 }
 
-void load_linker_file(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose)
+void load_linker_file(arena_t *arena, string_slice_t *input, node_variable_store_t *vs, bool verbose)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(input);
@@ -221,7 +221,7 @@ void load_linker_file(arena_t *arena, string_slice_t *input, node_variable_stack
   }
 }
 
-bool execute_math_expression(arena_t *arena, string_slice_t *input, node_variable_stack_t *vs, bool verbose, bool usePrefixEqualsSign)
+bool execute_math_expression(arena_t *arena, string_slice_t *input, node_variable_store_t *vs, bool verbose, bool usePrefixEqualsSign)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(input);
@@ -349,7 +349,7 @@ bool math_run(const command_t *self, const char *programName, int argc, char **a
   }
 
   arena_t arena = {0};
-  node_variable_stack_t vs = {0};
+  node_variable_store_t vs = {0};
   string_slice_t inputString = {0};
 
   char *input = *mathExpression;
@@ -559,7 +559,7 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
   printf("\n\n");
 
   arena_t arena = {0};
-  node_variable_stack_t vs = {0};
+  node_variable_store_t vs = {0};
 
   if (*linkerFileName)
   {
@@ -891,7 +891,7 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
   flag_c_free(c);
 
   arena_t arena = {0};
-  node_variable_stack_t varStack = {0};
+  node_variable_store_t varStack = {0};
 
   node_func_args_t test2ArgsList1 = {0};
   node_t *test2ArgsList1Item1 = node_constant(&arena, (line_pos_t){.row = 1, .col = 10}, node_constant_value(10));
