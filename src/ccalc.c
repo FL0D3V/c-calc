@@ -1159,6 +1159,9 @@ bool system_test_run(const command_t *self, const char *programName, int argc, c
 
   const char *input =
       "test = 2 * 2 + a\n"
+      "testList = [10*0.5, 20, 30] # List test\n"
+      "= testList\n"
+      "= [10*0.5, 20, 30]\n"
       "#      This is a comment!     \n"
       "# Another comment.\n"
       "a = 2 ^ 2 + func(20, 10, 5)\n"
