@@ -3529,15 +3529,39 @@ void node_print_result(arena_t *arena, node_variable_store_t *vs, node_t *root)
       break;
     case CVT_LIST:
     {
-      // TODO: Implement!
-      list_constant_value_t *list = &result.value.as.list;
-      // for (size_t i = 0; i < list->count; ++i)
-      // {
-      // }
+      list_constant_value_t *listVal = &result.value.as.list;
+
       printf("[");
-      printf(" \033[31mNOT IMPLEMENTED YET\033[0m (ENTRIES='%zu') ", list->count);
-      printf("]");
-      printf("\n");
+
+      for (size_t i = 0; i < listVal->count; ++i)
+      {
+        node_t *currNode = list_const_val_at(listVal, i);
+        assert(currNode->type == NT_CONSTANT);
+
+        node_const_t *constVal = &currNode->as.constant;
+        assert(constVal->type == CN_VALUE);
+
+        constant_value_t value = constVal->as.value;
+
+        switch (value.type)
+        {
+        case CVT_LONG:
+          printf("\033[32m" LONG_PRINT_FORMAT "\033[0m", value.as.longValue);
+          break;
+        case CVT_DOUBLE:
+          printf("\033[32m" DOUBLE_PRINT_FORMAT "\033[0m", value.as.doubleValue);
+          break;
+        case CVT_LIST:
+        case CVT_COUNT:
+        default:
+          UNREACHABLE("Invalid constant-value-type!");
+        }
+
+        if (i + 1 < listVal->count)
+          printf(", ");
+      }
+
+      printf("]\n");
     }
     break;
     case CVT_COUNT:
@@ -3952,25 +3976,59 @@ bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast
     if (evalResult->isError)
       return false;
 
+    printf("%s = ", name);
+
     switch (evalResult->value.type)
     {
     case CVT_LONG:
-      printf("%s = " LONG_PRINT_FORMAT "\n", name, evalResult->value.as.longValue);
+      printf(LONG_PRINT_FORMAT, evalResult->value.as.longValue);
       break;
     case CVT_DOUBLE:
-      printf("%s = " DOUBLE_PRINT_FORMAT "\n", name, evalResult->value.as.doubleValue);
+      printf(DOUBLE_PRINT_FORMAT, evalResult->value.as.doubleValue);
       break;
     case CVT_LIST:
     {
-      // TODO: Implement list result printing!
       list_constant_value_t *listVal = &evalResult->value.as.list;
-      printf("%s = [ Not implemented yet! (Entries: '%zu') ]\n", name, listVal->count);
+
+      printf("[");
+
+      for (size_t i = 0; i < listVal->count; ++i)
+      {
+        node_t *currNode = list_const_val_at(listVal, i);
+        assert(currNode->type == NT_CONSTANT);
+
+        node_const_t *constVal = &currNode->as.constant;
+        assert(constVal->type == CN_VALUE);
+
+        constant_value_t value = constVal->as.value;
+
+        switch (value.type)
+        {
+        case CVT_LONG:
+          printf(LONG_PRINT_FORMAT, value.as.longValue);
+          break;
+        case CVT_DOUBLE:
+          printf(DOUBLE_PRINT_FORMAT, value.as.doubleValue);
+          break;
+        case CVT_LIST:
+        case CVT_COUNT:
+        default:
+          UNREACHABLE("Invalid constant-value-type!");
+        }
+
+        if (i + 1 < listVal->count)
+          printf(", ");
+      }
+
+      printf("]");
     }
     break;
     case CVT_COUNT:
     default:
       UNREACHABLE("Invalid constant-value-type!");
     }
+
+    printf("\n");
 
     bool isError = false;
     double res = constant_value_to_double(evalResult->value, &isError);
