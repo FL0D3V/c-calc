@@ -3344,6 +3344,45 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     return node_constant(arena, pos, node_constant_double(log10(value)));
   }
+  case FT_SUML:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValue.type != CVT_LIST)
+    {
+      E_ERROR_EX(arg->pos, "Function %s() only takes values of type list!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    list_constant_value_t *listVal = &constValue.as.list;
+    assert(!list_const_val_empty(listVal));
+    constant_value_t sumRes = constant_value_long(0);
+    for (size_t i = 0; i < listVal->count; ++i)
+    {
+      node_t *currNode = list_const_val_at(listVal, i);
+      constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, &isError);
+      if (isError)
+        return NULL;
+      assert(currConstVal.type == CVT_LONG || currConstVal.type == CVT_DOUBLE);
+      e_constant_operator_op_err_type error = COE_OK;
+      sumRes = constant_value_add(sumRes, currConstVal, &error);
+      if (error != COE_OK)
+      {
+        // TODO: Rethink!
+        handle_constant_operator_op_error_codes(currNode->pos, currNode->pos, error);
+        return NULL;
+      }
+    }
+    return node_constant(arena, pos, base_node_constant(sumRes));
+  }
   case FT_COUNT:
   case FT_INVALID:
   default:
