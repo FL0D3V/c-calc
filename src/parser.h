@@ -1925,7 +1925,8 @@ node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   {
     *isError = true;
     --(*stackSize);
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression!");
+    // TODO: Rethink!
+    // S_ERROR(lex_current_line_pos(lexer), "Expected an expression!");
     return NULL;
   }
   --(*stackSize);
@@ -2093,9 +2094,11 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
       return NULL;
     }
 
-    if (*stackSize != 0)
+    // if (*stackSize != 0)
+    if (lex_current_is_specific_paren(lexer, PT_OBRACKET))
     {
-      S_ERROR(lex_current_line_pos(lexer), "A list must be the root value, nested lists are not allowed!");
+      // S_ERROR(lex_current_line_pos(lexer), "A list must be the root value, nested lists are not allowed!");
+      S_ERROR(lex_current_line_pos(lexer), "Nested lists are not allowed!");
       *isError = true;
       return NULL;
     }
@@ -2355,6 +2358,11 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
         node_t *currNode = list_const_val_at(list, i);
         ASSERT_NULL(currNode);
         node_t *evaluatedNode = ast_eval_ex(arena, vs, currNode, callStack);
+        if (!evaluatedNode)
+        {
+          *isError = true;
+          return constant_value_long(0);
+        }
         list_const_val_append(arena, &evaluatedList, evaluatedNode);
       }
       return constant_value_list(evaluatedList);
@@ -3497,7 +3505,18 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
     node_t *child = ast_eval_ex(arena, vs, parenNode->child, callStack);
     if (!child)
       return NULL;
-    return node_constant(arena, expr->pos, child->as.constant);
+
+    constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
+    if (isError)
+      return NULL;
+
+    if (valueConst.type == CVT_LIST)
+    {
+      E_ERROR(child->pos, "List not valid here!");
+      return NULL;
+    }
+
+    return node_constant(arena, expr->pos, base_node_constant(valueConst));
   }
   case NT_COUNT:
   default:
