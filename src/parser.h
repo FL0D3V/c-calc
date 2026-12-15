@@ -2025,7 +2025,8 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
     {
       *isError = true;
       --(*stackSize);
-      S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression as an argument!");
+      // TODO: Rethink!
+      // S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression as an argument!");
       return NULL;
     }
     --(*stackSize);
@@ -2092,6 +2093,13 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
       return NULL;
     }
 
+    if (*stackSize != 0)
+    {
+      S_ERROR(lex_current_line_pos(lexer), "A list must be the root value, nested lists are not allowed!");
+      *isError = true;
+      return NULL;
+    }
+
     if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
       S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
@@ -2126,7 +2134,8 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
     {
       *isError = true;
       --(*stackSize);
-      S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression!");
+      // TODO: Rethink!
+      // S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression!");
       return NULL;
     }
     --(*stackSize);
@@ -2329,15 +2338,27 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
   {
   case CN_VALUE:
   {
-    switch (constant->as.value.type)
+    constant_value_t constValue = constant->as.value;
+    switch (constValue.type)
     {
     case CVT_LONG:
-      return constant->as.value;
+      return constValue;
     case CVT_DOUBLE:
-      return constant->as.value;
+      return constValue;
     case CVT_LIST:
-      // TODO: Convert each list item into a constant value.
-      return constant->as.value;
+    {
+      list_constant_value_t evaluatedList = {0};
+      list_constant_value_t *list = &constValue.as.list;
+      assert(!list_const_val_empty(list));
+      for (size_t i = 0; i < list->count; ++i)
+      {
+        node_t *currNode = list_const_val_at(list, i);
+        ASSERT_NULL(currNode);
+        node_t *evaluatedNode = ast_eval_ex(arena, vs, currNode, callStack);
+        list_const_val_append(arena, &evaluatedList, evaluatedNode);
+      }
+      return constant_value_list(evaluatedList);
+    }
     case CVT_COUNT:
     default:
       UNREACHABLE("Invalid constant-value-type!");
@@ -3535,10 +3556,11 @@ void node_print_result(arena_t *arena, node_variable_store_t *vs, node_t *root)
 
       for (size_t i = 0; i < listVal->count; ++i)
       {
-        node_t *currNode = list_const_val_at(listVal, i);
-        assert(currNode->type == NT_CONSTANT);
+        node_t *item = list_const_val_at(listVal, i);
+        ASSERT_NULL(item);
+        assert(item->type == NT_CONSTANT);
 
-        node_const_t *constVal = &currNode->as.constant;
+        node_const_t *constVal = &item->as.constant;
         assert(constVal->type == CN_VALUE);
 
         constant_value_t value = constVal->as.value;
@@ -3688,8 +3710,9 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
           printf("\n");
         for (size_t i = 0; i < listValue->count; ++i)
         {
-          node_t *argExpression = list_const_val_at(listValue, i);
-          print_node_ex(arena, vs, argExpression, indented, depth + 1, callStack);
+          node_t *itemExpression = list_const_val_at(listValue, i);
+          ASSERT_NULL(itemExpression);
+          print_node_ex(arena, vs, itemExpression, indented, depth + 1, callStack);
           if (i + 1 < listValue->count)
             printf(",%s", indented ? "\n" : " ");
         }
@@ -3995,6 +4018,7 @@ bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast
       for (size_t i = 0; i < listVal->count; ++i)
       {
         node_t *currNode = list_const_val_at(listVal, i);
+        ASSERT_NULL(currNode);
         assert(currNode->type == NT_CONSTANT);
 
         node_const_t *constVal = &currNode->as.constant;
