@@ -1,5 +1,6 @@
 l = [2,4,8]
 r = [1,2,3]
+test = [234,51,34,732,23]
 plus = l+r
 minus = l-r
 mul = l*r
@@ -20,3 +21,7 @@ pow = l^r
 = prodl(mul)
 = prodl(div)
 = prodl(pow)
+= minl(test)
+= maxl(test)
+= suml(test)
+= prodl(test)

@@ -1382,8 +1382,8 @@ bool try_parse_const_variable(node_variable_store_t *vs, arena_t *arena, lexer_t
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be an expression!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be an expression!");
     return false;
   }
 
@@ -1391,8 +1391,8 @@ bool try_parse_const_variable(node_variable_store_t *vs, arena_t *arena, lexer_t
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid constant-variable definition!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Invalid constant-variable definition!");
     return false;
   }
 
@@ -1402,8 +1402,8 @@ bool try_parse_const_variable(node_variable_store_t *vs, arena_t *arena, lexer_t
 
   if (!expression || *isError)
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression!");
     return false;
   }
 
@@ -1473,8 +1473,8 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function-argument name!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function-argument name!");
     return false;
   }
 
@@ -1489,8 +1489,8 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
     if ((!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA)) ||
         (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA)))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected an argument-name!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected an argument-name!");
       return false;
     }
 
@@ -1534,29 +1534,29 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
 
   if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected an argument-name!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected an argument-name!");
     return false;
   }
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren, then an assignment and then an expression!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren, then an assignment and then an expression!");
     return false;
   }
 
   if (node_func_def_args_empty(&funcArgs))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function-argument!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function-argument!");
     return false;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid function-definition! Expected at least an assignment and then an expression.");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Invalid function-definition! Expected at least an assignment and then an expression.");
     return false;
   }
 
@@ -1567,8 +1567,8 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be an expression!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be an expression!");
     return false;
   }
 
@@ -1576,8 +1576,8 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid function-variable definition!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Invalid function-variable definition!");
     return false;
   }
 
@@ -1587,8 +1587,8 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
 
   if (!expression || *isError)
   {
-    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression");
     return false;
   }
 
@@ -1762,15 +1762,15 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
     if (token->as.op >= OP_COUNT)
       UNREACHABLE("Invalid operator-type!");
 
-    S_ERROR_EX(lex_current_line_pos(lexer), "'%c' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
     *isError = true;
+    S_ERROR_EX(lex_current_line_pos(lexer), "'%c' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
     return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a unary operator!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a unary operator!");
     return NULL;
   }
 
@@ -1778,15 +1778,19 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
 
   if (!lex_at_end(lexer) && lex_current_is(lexer, TT_OPERATOR))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Nested unary operators are not allowed!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Nested unary operators are not allowed!");
     return NULL;
   }
 
   node_t *child = try_parse_primary(arena, lexer, stackSize, isError);
 
   if (!child || *isError)
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression!");
     return NULL;
+  }
 
   return node_unary(arena, token->pos, type, child);
 }
@@ -1849,7 +1853,10 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
 
   node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
   if (!lhs || *isError)
+  {
+    *isError = true;
     return NULL;
+  }
 
   while (!lex_at_end(lexer))
   {
@@ -1861,8 +1868,8 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
       if (*stackSize != 0)
         break;
 
-      S_ERROR_SV(lex_current_line_pos(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
       *isError = true;
+      S_ERROR_SV(lex_current_line_pos(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
       return NULL;
     }
 
@@ -1875,8 +1882,8 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
 
     if (lex_at_end(lexer))
     {
-      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
       *isError = true;
+      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
       return NULL;
     }
 
@@ -1885,8 +1892,8 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
     {
       if (!*isError)
       {
-        S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
         *isError = true;
+        S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
       }
       return NULL;
     }
@@ -1915,8 +1922,8 @@ node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after an open paren!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after an open paren!");
     return NULL;
   }
 
@@ -1924,8 +1931,8 @@ node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
 
   if (lex_at_end(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after an open paren!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after an open paren!");
     return NULL;
   }
 
@@ -1935,16 +1942,14 @@ node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   {
     *isError = true;
     --(*stackSize);
-    // TODO: Rethink!
-    // S_ERROR(lex_current_line_pos(lexer), "Expected an expression!");
     return NULL;
   }
   --(*stackSize);
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
     return NULL;
   }
 
@@ -1983,8 +1988,8 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
     return NULL;
   }
 
@@ -1997,36 +2002,36 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 
     if (lex_at_end(lexer))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a valid function!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a valid function!");
       return NULL;
     }
 
     if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       return NULL;
     }
 
     if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       return NULL;
     }
 
     if (lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN) && tok_is_specific_literal(lastTok, CLT_COMMA))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       return NULL;
     }
 
     if (!lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
       return NULL;
     }
 
@@ -2036,8 +2041,6 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
     {
       *isError = true;
       --(*stackSize);
-      // TODO: Rethink!
-      // S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression as an argument!");
       return NULL;
     }
     --(*stackSize);
@@ -2050,8 +2053,8 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
     return NULL;
   }
 
@@ -2086,7 +2089,8 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Invalid list definition!");
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected at least one list item!");
     return NULL;
   }
 
@@ -2099,45 +2103,43 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 
     if (lex_at_end(lexer))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a valid list!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected at least one list item!");
       return NULL;
     }
 
-    // if (*stackSize != 0)
     if (lex_current_is_specific_paren(lexer, PT_OBRACKET))
     {
-      // S_ERROR(lex_current_line_pos(lexer), "A list must be the root value, nested lists are not allowed!");
-      S_ERROR(lex_current_line_pos(lexer), "Nested lists are not allowed!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Nested lists are not allowed!");
       return NULL;
     }
 
     if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       return NULL;
     }
 
     if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       return NULL;
     }
 
     if (lastTok && lex_current_is_specific_paren(lexer, PT_CBRACKET) && tok_is_specific_literal(lastTok, CLT_COMMA))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       return NULL;
     }
 
     if (!lastTok && lex_current_is_specific_paren(lexer, PT_CBRACKET))
     {
-      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected a list item!");
       return NULL;
     }
 
@@ -2147,8 +2149,6 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
     {
       *isError = true;
       --(*stackSize);
-      // TODO: Rethink!
-      // S_ERROR(lex_current_line_pos(lexer), "Expected a valid expression!");
       return NULL;
     }
     --(*stackSize);
@@ -2161,8 +2161,8 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 
   if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CBRACKET))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected a closing bracket!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a closing bracket!");
     return NULL;
   }
 
@@ -2209,15 +2209,15 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
 
   if (!lex_current_is_specific_literal(lexer, CLT_EQUALS))
   {
-    S_ERROR(lex_current_line_pos(lexer), "First token must be an equals sign!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "First token must be an equals sign!");
     return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after the equals sign!");
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after the equals sign!");
     return NULL;
   }
 
@@ -2723,6 +2723,108 @@ constant_value_t constant_value_pow(constant_value_t left, constant_value_t righ
   }
 }
 
+constant_value_t constant_value_min(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (left.type)
+  {
+  case CVT_LONG:
+  {
+    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    if (right.type == CVT_DOUBLE)
+    {
+      if ((double)left.as.longValue < right.as.doubleValue)
+        return left;
+      return right;
+    }
+    if (left.as.longValue < right.as.longValue)
+      return left;
+    return right;
+  }
+  case CVT_DOUBLE:
+  {
+    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    if (right.type == CVT_LONG)
+    {
+      if (left.as.doubleValue < (double)right.as.longValue)
+        return left;
+      return right;
+    }
+    if (left.as.doubleValue < right.as.doubleValue)
+      return left;
+    return right;
+  }
+  case CVT_LIST:
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_long(0);
+  }
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
+constant_value_t constant_value_max(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (left.type)
+  {
+  case CVT_LONG:
+  {
+    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    if (right.type == CVT_DOUBLE)
+    {
+      if ((double)left.as.longValue > right.as.doubleValue)
+        return left;
+      return right;
+    }
+    if (left.as.longValue > right.as.longValue)
+      return left;
+    return right;
+  }
+  case CVT_DOUBLE:
+  {
+    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    if (right.type == CVT_LONG)
+    {
+      if (left.as.doubleValue > (double)right.as.longValue)
+        return left;
+      return right;
+    }
+    if (left.as.doubleValue > right.as.doubleValue)
+      return left;
+    return right;
+  }
+  case CVT_LIST:
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_long(0);
+  }
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
 // TODO: Maybe improve error-messages with additional data like names!
 void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e_constant_operator_op_err_type error)
 {
@@ -2827,7 +2929,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   }
 }
 
-node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, list_constant_value_t *list, constant_value_t initialValue, constant_value_operator_func operatorFunc, vs_call_stack_t *callStack, bool *isError)
+node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, list_constant_value_t *list, constant_value_operator_func operatorFunc, vs_call_stack_t *callStack, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(vs);
@@ -2836,7 +2938,9 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
   ASSERT_NULL(callStack);
   ASSERT_NULL(isError);
   assert(!list_const_val_empty(list));
-  constant_value_t sumRes = initialValue;
+  constant_value_t result = constant_value_long(0);
+  e_constant_operator_op_err_type error = COE_OK;
+  line_pos_t lastPos = {0};
   for (size_t i = 0; i < list->count; ++i)
   {
     node_t *currNode = list_const_val_at(list, i);
@@ -2844,17 +2948,21 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
     constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, isError);
     if (*isError)
       return NULL;
-    assert(currConstVal.type == CVT_LONG || currConstVal.type == CVT_DOUBLE);
-    e_constant_operator_op_err_type error = COE_OK;
-    sumRes = operatorFunc(sumRes, currConstVal, &error);
+    if (i == 0)
+    {
+      result = currConstVal;
+      lastPos = currNode->pos;
+      continue;
+    }
+    result = operatorFunc(result, currConstVal, &error);
     if (error != COE_OK)
     {
-      *isError = true;
-      handle_constant_operator_op_error_codes(currNode->pos, currNode->pos, error);
+      handle_constant_operator_op_error_codes(lastPos, currNode->pos, error);
       return NULL;
     }
+    lastPos = currNode->pos;
   }
-  return node_constant(arena, pos, base_node_constant(sumRes));
+  return node_constant(arena, pos, base_node_constant(result));
 }
 
 node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack)
@@ -3449,7 +3557,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(arg->pos, "Function %s() expects a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_long(0), constant_value_add, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_add, callStack, &isError);
   }
   case FT_PRODL:
   {
@@ -3469,7 +3577,47 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(arg->pos, "Function %s() expects a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_long(1), constant_value_mul, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_mul, callStack, &isError);
+  }
+  case FT_MINL:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValue.type != CVT_LIST)
+    {
+      E_ERROR_EX(arg->pos, "Function %s() expects a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_min, callStack, &isError);
+  }
+  case FT_MAXL:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValue.type != CVT_LIST)
+    {
+      E_ERROR_EX(arg->pos, "Function %s() expects a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_max, callStack, &isError);
   }
   case FT_COUNT:
   case FT_INVALID:

@@ -272,9 +272,8 @@ bool ss_is_math_constant(string_slice_t *ss)
 // TODO:
 // - Maybe "fmod(a, b)"
 // - Maybe "fabs(a)"
-// - Maybe implement a ranged integral calculation.
-// - Maybe implement a ranged sum function.
-// - Maybe implement other ranged functions like min, max and inflection-point
+// - Maybe implement a ranged integral function like "int(LOWER, UPPER, x => f(x))".
+// - Maybe implement a ranged min, max & inflection-point function.
 typedef enum
 {
   FT_SQRT,
@@ -308,12 +307,14 @@ typedef enum
 
   FT_SUML,
   FT_PRODL,
+  FT_MINL,
+  FT_MAXL,
 
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 26, "Amount of function-types have changed");
+static_assert(FT_COUNT == 28, "Amount of function-types have changed");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -348,6 +349,8 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     // List
     [FT_SUML] = "suml",
     [FT_PRODL] = "prodl",
+    [FT_MINL] = "minl",
+    [FT_MAXL] = "maxl",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
@@ -383,6 +386,8 @@ const char *functionTypeNames[FT_COUNT] = {
     // List
     [FT_SUML] = "List-Summation",
     [FT_PRODL] = "List-Product",
+    [FT_MINL] = "List-Min",
+    [FT_MAXL] = "List-Max",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
@@ -419,6 +424,8 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     // List
     [FT_SUML] = "Returns the summation of all items inside the list.",
     [FT_PRODL] = "Returns the product of all items inside the list.",
+    [FT_MINL] = "Returns the smallest value of a given list.",
+    [FT_MAXL] = "Returns the largest value of a given list.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)
