@@ -1021,12 +1021,18 @@ node_variable_t *vs_find_variable_ex(node_variable_store_t *vs, string_slice_t *
       {
       case NV_CONST_VARIABLE_DEFINITION:
       {
+        if (funcName)
+          continue;
+
         if (ss_compare(name, &curr->as.varDef.name))
           return curr;
       }
       break;
       case NV_FUNCTION_DEFINITION:
       {
+        if (funcName)
+          continue;
+
         if (ss_compare(name, &curr->as.funcDef.name))
           return curr;
       }
@@ -1049,6 +1055,9 @@ node_variable_t *vs_find_variable_ex(node_variable_store_t *vs, string_slice_t *
     break;
     case FVM_CONST:
     {
+      if (funcName)
+        continue;
+
       if (curr->type == NV_CONST_VARIABLE_DEFINITION)
         if (ss_compare(name, &curr->as.varDef.name))
           return curr;
@@ -1056,6 +1065,9 @@ node_variable_t *vs_find_variable_ex(node_variable_store_t *vs, string_slice_t *
     break;
     case FVM_FUNC:
     {
+      if (funcName)
+        continue;
+
       if (curr->type == NV_FUNCTION_DEFINITION)
         if (ss_compare(name, &curr->as.funcDef.name))
           return curr;
@@ -1171,8 +1183,6 @@ node_function_arg_definition_t *vs_get_func_arg_var(node_variable_store_t *vs, s
   return &argVar->as.funcArgDef;
 }
 
-void print_node(arena_t *arena, node_variable_store_t *vs, node_t *root, bool indented);
-
 void vs_push_func_args(arena_t *arena, node_variable_store_t *vs, node_function_definition_t *varFuncDef, node_func_args_t *funcArgs)
 {
   ASSERT_NULL(vs);
@@ -1208,7 +1218,7 @@ node_variable_t *vs_find_variable_func_arg(node_variable_store_t *vs, string_sli
 
   for (size_t csi = 0; csi < callStack->count; ++csi)
   {
-    vs_call_stack_item_t *currentCallStackItem = vs_call_stack_at(callStack, csi);
+    vs_call_stack_item_t *currentCallStackItem = vs_call_stack_at(callStack, callStack->count - 1 - csi);
 
     for (size_t vsi = 0; vsi < vs->count; ++vsi)
     {

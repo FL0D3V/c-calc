@@ -15,7 +15,7 @@ n = 23
 
 # The current dx.
 dx_ = dx(lB, rB, n)
-ldx(i) = lB + lB * dx(lB, rB, n) * i
+ldx(x) = lB + lB * dx(lB, rB, n) * x
 
 x1 = ldx(0)
 x2 = ldx(1)
