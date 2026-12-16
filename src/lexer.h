@@ -307,12 +307,13 @@ typedef enum
   FT_LOG10,
 
   FT_SUML,
+  FT_PRODL,
 
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 25, "Amount of function-types have changed");
+static_assert(FT_COUNT == 26, "Amount of function-types have changed");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -344,8 +345,9 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     // Log
     [FT_LN] = "ln",
     [FT_LOG10] = "log10",
-    // Sum
+    // List
     [FT_SUML] = "suml",
+    [FT_PRODL] = "prodl",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
@@ -378,8 +380,9 @@ const char *functionTypeNames[FT_COUNT] = {
     // Log
     [FT_LN] = "Natural-Logarithm",
     [FT_LOG10] = "Logarithm",
-    // Sum
-    [FT_SUML] = "List-Sum",
+    // List
+    [FT_SUML] = "List-Summation",
+    [FT_PRODL] = "List-Product",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
@@ -413,8 +416,9 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     // Log
     [FT_LN] = "Returns the natural logarithm (base-e logarithm) of x.",
     [FT_LOG10] = "Returns the common logarithm (base-10 logarithm) of x.",
-    // Sum
-    [FT_SUML] = "Returns the sum of all items inside the given list",
+    // List
+    [FT_SUML] = "Returns the summation of all items inside the list.",
+    [FT_PRODL] = "Returns the product of all items inside the list.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)

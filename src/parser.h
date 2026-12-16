@@ -2410,7 +2410,7 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
       return constant_value_long(0);
     }
 
-    if (!vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, varName))
+    if (!isFuncArg && !vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, varName))
     {
       *isError = true;
       E_ERROR_SS(node->pos, "Recursion in value '" SS_FMT "' detected!", varName);
@@ -2476,8 +2476,58 @@ typedef enum
   COE_OK,
   COE_INVALID_RIGHT_TYPE,
   COE_DIV_BY_ZERO,
+  COE_LISTS_NOT_EQUAL_LENGTH,
   COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE,
 } e_constant_operator_op_err_type;
+
+typedef constant_value_t (*constant_value_operator_func)(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error);
+
+constant_value_t constant_value_list_operator(constant_value_t left, constant_value_t right, constant_value_operator_func operatorFunc, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(operatorFunc);
+  ASSERT_NULL(error);
+  if (*error != COE_OK)
+    return constant_value_long(0);
+  if (left.type != CVT_LIST)
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_long(0);
+  }
+  if (right.type != CVT_LIST)
+  {
+    *error = COE_INVALID_RIGHT_TYPE;
+    return constant_value_long(0);
+  }
+  if (left.as.list.count != right.as.list.count)
+  {
+    *error = COE_LISTS_NOT_EQUAL_LENGTH;
+    return constant_value_long(0);
+  }
+  for (size_t i = 0; i < left.as.list.count; ++i)
+  {
+    node_t *lCurrNode = list_const_val_at(&left.as.list, i);
+    assert(lCurrNode->type == NT_CONSTANT && lCurrNode->as.constant.type == CN_VALUE);
+    if (lCurrNode->as.constant.as.value.type != CVT_DOUBLE && lCurrNode->as.constant.as.value.type != CVT_LONG)
+    {
+      *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+      return constant_value_long(0);
+    }
+    constant_value_t leftConst = lCurrNode->as.constant.as.value;
+    node_t *rCurrNode = list_const_val_at(&right.as.list, i);
+    assert(rCurrNode->type == NT_CONSTANT && rCurrNode->as.constant.type == CN_VALUE);
+    if (rCurrNode->as.constant.as.value.type != CVT_DOUBLE && rCurrNode->as.constant.as.value.type != CVT_LONG)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    constant_value_t rightConst = rCurrNode->as.constant.as.value;
+    constant_value_t resultConst = operatorFunc(leftConst, rightConst, error);
+    if (*error != COE_OK)
+      return constant_value_long(0);
+    lCurrNode->as.constant.as.value = resultConst;
+  }
+  return left;
+}
 
 constant_value_t constant_value_add(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
 {
@@ -2504,8 +2554,7 @@ constant_value_t constant_value_add(constant_value_t left, constant_value_t righ
       return constant_value_double(left.as.doubleValue + (double)right.as.longValue);
     return constant_value_double(left.as.doubleValue + right.as.doubleValue);
   case CVT_LIST:
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_list_operator(left, right, constant_value_add, error);
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -2537,8 +2586,7 @@ constant_value_t constant_value_sub(constant_value_t left, constant_value_t righ
       return constant_value_double(left.as.doubleValue - (double)right.as.longValue);
     return constant_value_double(left.as.doubleValue - right.as.doubleValue);
   case CVT_LIST:
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_list_operator(left, right, constant_value_sub, error);
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -2570,8 +2618,7 @@ constant_value_t constant_value_mul(constant_value_t left, constant_value_t righ
       return constant_value_double(left.as.doubleValue * (double)right.as.longValue);
     return constant_value_double(left.as.doubleValue * right.as.doubleValue);
   case CVT_LIST:
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_list_operator(left, right, constant_value_mul, error);
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -2627,8 +2674,7 @@ constant_value_t constant_value_div(constant_value_t left, constant_value_t righ
     }
     return constant_value_double(left.as.doubleValue / right.as.doubleValue);
   case CVT_LIST:
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_list_operator(left, right, constant_value_div, error);
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -2649,8 +2695,7 @@ constant_value_t constant_value_pow(constant_value_t left, constant_value_t righ
     }
     if (right.type == CVT_DOUBLE)
       return constant_value_double(pow((double)left.as.longValue, right.as.doubleValue));
-    // TODO: Rethink! Maybe implement a custom pow(long, long) function.
-    return constant_value_long((long)pow((double)left.as.longValue, (double)right.as.longValue));
+    return constant_value_double(pow((double)left.as.longValue, (double)right.as.longValue));
   case CVT_DOUBLE:
     if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
     {
@@ -2661,8 +2706,7 @@ constant_value_t constant_value_pow(constant_value_t left, constant_value_t righ
       return constant_value_double(pow(left.as.doubleValue, (double)right.as.longValue));
     return constant_value_double(pow(left.as.doubleValue, right.as.doubleValue));
   case CVT_LIST:
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_list_operator(left, right, constant_value_pow, error);
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -2682,6 +2726,9 @@ void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e
     break;
   case COE_DIV_BY_ZERO:
     E_ERROR(rPos, "Tried to divide by zero!");
+    break;
+  case COE_LISTS_NOT_EQUAL_LENGTH:
+    E_ERROR(rPos, "Both lists must be of equal length!");
     break;
   case COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE:
     E_ERROR(lPos, "Operation not possible with given type!");
@@ -2768,6 +2815,36 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   default:
     UNREACHABLE("Invalid operator-type!");
   }
+}
+
+node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, list_constant_value_t *list, constant_value_t initialValue, constant_value_operator_func operatorFunc, vs_call_stack_t *callStack, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(vs);
+  ASSERT_NULL(list);
+  ASSERT_NULL(operatorFunc);
+  ASSERT_NULL(callStack);
+  ASSERT_NULL(isError);
+  assert(!list_const_val_empty(list));
+  constant_value_t sumRes = initialValue;
+  for (size_t i = 0; i < list->count; ++i)
+  {
+    node_t *currNode = list_const_val_at(list, i);
+    ASSERT_NULL(currNode);
+    constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, isError);
+    if (*isError)
+      return NULL;
+    assert(currConstVal.type == CVT_LONG || currConstVal.type == CVT_DOUBLE);
+    e_constant_operator_op_err_type error = COE_OK;
+    sumRes = operatorFunc(sumRes, currConstVal, &error);
+    if (error != COE_OK)
+    {
+      *isError = true;
+      handle_constant_operator_op_error_codes(currNode->pos, currNode->pos, error);
+      return NULL;
+    }
+  }
+  return node_constant(arena, pos, base_node_constant(sumRes));
 }
 
 node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack)
@@ -3359,29 +3436,30 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       return NULL;
     if (constValue.type != CVT_LIST)
     {
-      E_ERROR_EX(arg->pos, "Function %s() only takes values of type list!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(arg->pos, "Function %s() expects a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    list_constant_value_t *listVal = &constValue.as.list;
-    assert(!list_const_val_empty(listVal));
-    constant_value_t sumRes = constant_value_long(0);
-    for (size_t i = 0; i < listVal->count; ++i)
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_long(0), constant_value_add, callStack, &isError);
+  }
+  case FT_PRODL:
+  {
+    if (args->count != 1)
     {
-      node_t *currNode = list_const_val_at(listVal, i);
-      constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, &isError);
-      if (isError)
-        return NULL;
-      assert(currConstVal.type == CVT_LONG || currConstVal.type == CVT_DOUBLE);
-      e_constant_operator_op_err_type error = COE_OK;
-      sumRes = constant_value_add(sumRes, currConstVal, &error);
-      if (error != COE_OK)
-      {
-        // TODO: Rethink!
-        handle_constant_operator_op_error_codes(currNode->pos, currNode->pos, error);
-        return NULL;
-      }
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(sumRes));
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValue.type != CVT_LIST)
+    {
+      E_ERROR_EX(arg->pos, "Function %s() expects a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_long(1), constant_value_mul, callStack, &isError);
   }
   case FT_COUNT:
   case FT_INVALID:

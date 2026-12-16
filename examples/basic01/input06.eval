@@ -1,0 +1,76 @@
+# The specific function for the integral.
+f(x) = 1 + x ^ 2
+
+# Calculates the dx of the integral.
+dx(a, b, n) = (b - a) / n
+
+# The specific values.
+lB = 1
+rB = 5
+n = 23
+
+= lB
+= rB
+= n
+
+# The current dx.
+dx_ = dx(lB, rB, n)
+ldx(i) = lB + lB * dx(lB, rB, n) * i
+
+x1 = ldx(0)
+x2 = ldx(1)
+x3 = ldx(2)
+x4 = ldx(3)
+x5 = ldx(4)
+x6 = ldx(5)
+x7 = ldx(6)
+x8 = ldx(7)
+x9 = ldx(8)
+x10 = ldx(9)
+x11 = ldx(10)
+x12 = ldx(11)
+x13 = ldx(12)
+x14 = ldx(13)
+x15 = ldx(14)
+x16 = ldx(15)
+x17 = ldx(16)
+x18 = ldx(17)
+x19 = ldx(18)
+x20 = ldx(19)
+x21 = ldx(20)
+x22 = ldx(21)
+x23 = ldx(22)
+x24 = ldx(23)
+x25 = ldx(24)
+
+= dx_
+
+#= x1
+#= x2
+#= x3
+#= x4
+#= x5
+#= x6
+#= x7
+#= x8
+#= x9
+#= x10
+#= x11
+#= x12
+#= x13
+#= x14
+#= x15
+#= x16
+#= x17
+#= x18
+#= x19
+#= x20
+#= x21
+#= x22
+#= x23
+#= x24
+#= x25
+
+Tn = (dx_ / 2) * suml([f(x1), 2 * f(x2), 2 * f(x3), 2 * f(x4), 2 * f(x5), 2 * f(x6), 2 * f(x7), 2 * f(x8), 2 * f(x9), 2 * f(x10), 2 * f(x11), 2 * f(x12), 2 * f(x13), 2 * f(x14), 2 * f(x15), 2 * f(x16), 2 * f(x17), 2 * f(x18), 2 * f(x19), 2 * f(x20), 2 * f(x21), 2 * f(x22), 2 * f(x23), f(x24)])
+
+= Tn
