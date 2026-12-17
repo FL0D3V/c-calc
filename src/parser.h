@@ -352,15 +352,19 @@ typedef enum
 {
   NU_PLUS,
   NU_MINUS,
+  NU_BOOL_NOT,
+  NU_BIT_NOT,
 
   NU_COUNT,
 } e_node_unary_type;
 
-static_assert(NU_COUNT == 2, "Amount of node-unary-types have changed!");
+static_assert(NU_COUNT == 4, "Amount of node-unary-types have changed!");
 
 const char *nodeUnaryTypeNames[NU_COUNT] = {
     [NU_PLUS] = "plus",
     [NU_MINUS] = "minus",
+    [NU_BOOL_NOT] = "bool-not",
+    [NU_BIT_NOT] = "bit-not",
 };
 
 typedef struct
@@ -1771,21 +1775,29 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   if (*isError || lex_at_end(lexer))
     return NULL;
 
-  if (lex_current_not(lexer, TT_OPERATOR))
+  if (lex_current_not(lexer, TT_OPERATOR) &&
+      lex_current_not(lexer, TT_UNARY_OPERATOR))
     return NULL;
 
   token_t *token = lex_current(lexer);
   e_node_unary_type type = NU_PLUS;
 
+  if (lex_current_is(lexer, TT_UNARY_OPERATOR) && token->as.op >= OP_COUNT)
+    UNREACHABLE("Invalid unary-operator-type!");
+
+  if (lex_current_is(lexer, TT_OPERATOR) && token->as.op >= OP_COUNT)
+    UNREACHABLE("Invalid operator-type!");
+
   if (lex_current_is_specific_operator(lexer, OP_ADD))
     type = NU_PLUS;
   else if (lex_current_is_specific_operator(lexer, OP_SUB))
     type = NU_MINUS;
+  else if (lex_current_is_specific_unary_operator(lexer, UOP_BOOL_NOT))
+    type = NU_BOOL_NOT;
+  else if (lex_current_is_specific_unary_operator(lexer, UOP_BIT_NOT))
+    type = NU_BIT_NOT;
   else
   {
-    if (token->as.op >= OP_COUNT)
-      UNREACHABLE("Invalid operator-type!");
-
     *isError = true;
     S_ERROR_EX(lex_current_line_pos(lexer), "'%s' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
     return NULL;
@@ -1904,8 +1916,6 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
     }
 
     e_operator_type opType = opTok->as.op;
-
-    printf("OP='%s'\n", operatorTypeNames[opType]);
 
     if (operatorPrecedence[opType] < minPrecedence)
       break;
@@ -2776,6 +2786,38 @@ constant_value_t constant_value_div(constant_value_t left, constant_value_t righ
   }
 }
 
+constant_value_t constant_value_mod(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (left.type)
+  {
+  case CVT_BOOLEAN:
+  case CVT_DOUBLE:
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_long(0);
+  }
+  case CVT_LONG:
+    if (right.type != CVT_LONG)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    if (right.as.longValue == 0)
+    {
+      *error = COE_DIV_BY_ZERO;
+      return constant_value_long(0);
+    }
+    return constant_value_double(left.as.longValue % right.as.longValue);
+  case CVT_LIST:
+    return constant_value_list_operator(left, right, constant_value_mod, error);
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
 constant_value_t constant_value_pow(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
 {
   ASSERT_NULL(error);
@@ -3189,6 +3231,62 @@ constant_value_t constant_value_bigger_than_or_equals(constant_value_t left, con
   }
 }
 
+constant_value_t constant_value_and_and(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (left.type)
+  {
+  case CVT_BOOLEAN:
+  {
+    if (right.type != CVT_BOOLEAN)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    return constant_value_boolean(left.as.boolean && right.as.boolean);
+  }
+  case CVT_LONG:
+  case CVT_DOUBLE:
+  case CVT_LIST:
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_long(0);
+  }
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
+constant_value_t constant_value_or_or(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (left.type)
+  {
+  case CVT_BOOLEAN:
+  {
+    if (right.type != CVT_BOOLEAN)
+    {
+      *error = COE_INVALID_RIGHT_TYPE;
+      return constant_value_long(0);
+    }
+    return constant_value_boolean(left.as.boolean || right.as.boolean);
+  }
+  case CVT_LONG:
+  case CVT_DOUBLE:
+  case CVT_LIST:
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_long(0);
+  }
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
 // TODO: Maybe improve error-messages with additional data like names!
 void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e_constant_operator_op_err_type error)
 {
@@ -3276,6 +3374,16 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
     }
     return node_constant(arena, pos, base_node_constant(result));
   }
+  case OP_MOD:
+  {
+    constant_value_t result = constant_value_mod(leftConst, rightConst, &error);
+    if (error != COE_OK)
+    {
+      handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
+      return NULL;
+    }
+    return node_constant(arena, pos, base_node_constant(result));
+  }
   case OP_POW:
   {
     constant_value_t result = constant_value_pow(leftConst, rightConst, &error);
@@ -3346,6 +3454,33 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
     }
     return node_constant(arena, pos, base_node_constant(result));
   }
+  case OP_AND_AND:
+  {
+    constant_value_t result = constant_value_and_and(leftConst, rightConst, &error);
+    if (error != COE_OK)
+    {
+      handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
+      return NULL;
+    }
+    return node_constant(arena, pos, base_node_constant(result));
+  }
+  case OP_OR_OR:
+  {
+    constant_value_t result = constant_value_or_or(leftConst, rightConst, &error);
+    if (error != COE_OK)
+    {
+      handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
+      return NULL;
+    }
+    return node_constant(arena, pos, base_node_constant(result));
+  }
+  case OP_BIT_AND:
+  case OP_BIT_OR:
+  case OP_BIT_XOR:
+  case OP_BIT_LEFT_SHIFT:
+  case OP_BIT_RIGHT_SHIFT:
+    // TOOD: Implement!
+    UNREACHABLE("Not implemented yet!");
   case OP_COUNT:
   case OP_INVALID:
   default:
@@ -4141,6 +4276,10 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       }
       return node_constant(arena, child->pos, base_node_constant(result));
     }
+    case NU_BOOL_NOT:
+    case NU_BIT_NOT:
+      // TODO: Implement!
+      UNREACHABLE("Not implemented yet!");
     case NU_COUNT:
     default:
       UNREACHABLE("Invalid node-unary-type!");

@@ -127,6 +127,11 @@ bool c_is_number(char c)
   return isdigit(c) || c_is_decimal_seperator(c);
 }
 
+bool c_is_literal(char c)
+{
+  return isascii(c) && isgraph(c) && ispunct(c) && !isalpha(c) && !isdigit(c);
+}
+
 // String functions
 
 void cstr_chop_till_last_delim(char **cstr, char delimiter)

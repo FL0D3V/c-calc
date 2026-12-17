@@ -28,27 +28,34 @@
 typedef enum
 {
   // NUMBER OPERATORS
-  OP_ADD,
-  OP_SUB,
-  OP_MUL,
-  OP_DIV,
-  OP_POW,
-  // BOOLEAN OPERATORS
+  OP_ADD, // +
+  OP_SUB, // -
+  OP_MUL, // *
+  OP_DIV, // /
+  OP_MOD, // % -> remainder / modulo
+  OP_POW, // ^
+  // BOOLEAN NUMBER OPERATORS
   OP_SMALLER_THAN,           // <
   OP_BIGGER_THAN,            // >
   OP_EQUALS_EQUALS,          // ==
   OP_NOT_EQUALS,             // !=
   OP_SMALLER_THAN_OR_EQUALS, // <=
   OP_BIGGER_THAN_OR_EQUALS,  // >=
-  // TODO: Rethink!
-  // CLT_AND_AND,                // &&
-  // CLT_OR_OR,                  // ||
+  // BOOLEAN CHECK OPERATORS
+  OP_AND_AND, // &&
+  OP_OR_OR,   // ||
+  // BITWISE OPERATORS
+  OP_BIT_AND,         // &
+  OP_BIT_OR,          // |
+  OP_BIT_XOR,         // ^^ -> TODO: Rethink! Needs to be tokenized. Not implemented yet.
+  OP_BIT_LEFT_SHIFT,  // <<
+  OP_BIT_RIGHT_SHIFT, // >>
 
   OP_COUNT,
   OP_INVALID
 } e_operator_type;
 
-static_assert(OP_COUNT == 11, "Amount of operator-types have changed");
+static_assert(OP_COUNT == 19, "Amount of operator-types have changed");
 
 const char *operatorTypeIdentifiers[OP_COUNT] = {
     // NUMBER OPERATORS
@@ -56,54 +63,90 @@ const char *operatorTypeIdentifiers[OP_COUNT] = {
     [OP_SUB] = "-",
     [OP_MUL] = "*",
     [OP_DIV] = "/",
+    [OP_MOD] = "%",
     [OP_POW] = "^",
-    // BOOLEAN OPERATORS
+    // BOOLEAN NUMBER OPERATORS
     [OP_SMALLER_THAN] = "<",
     [OP_BIGGER_THAN] = ">",
     [OP_EQUALS_EQUALS] = "==",
     [OP_NOT_EQUALS] = "!=",
     [OP_SMALLER_THAN_OR_EQUALS] = "<=",
     [OP_BIGGER_THAN_OR_EQUALS] = ">=",
+    // BOOLEAN CHECK OPERATORS
+    [OP_AND_AND] = "&&",
+    [OP_OR_OR] = "||",
+    // BITWISE OPERATORS
+    [OP_BIT_AND] = "&",
+    [OP_BIT_XOR] = "^^",
+    [OP_BIT_OR] = "|",
+    [OP_BIT_LEFT_SHIFT] = "<<",
+    [OP_BIT_RIGHT_SHIFT] = ">>",
 };
 
-// Exponents -> Mult / Divide -> Plus / Minus -> Boolean checks
+// Exponents -> Mult / Divide -> Plus / Minus -> Boolean
 typedef enum
 {
-  BP_BOOLEAN_CHECK, // E.g. -> '==', '!='
-  BP_LINE,
-  BP_POINT,
-  BP_EXPONENT,
+  BP_BOOLEAN_OR_OR,               // '||'
+  BP_BOOLEAN_AND_AND,             // '&&'
+  BP_BIT_OR,                      // '|'
+  BP_BIT_XOR,                     // '^^'
+  BP_BIT_AND,                     // '&'
+  BP_BOOLEAN_IS_EQUALS,           // '==', '!=',
+  BP_BOOLEAN_SMALLER_BIGGER_THAN, // '<', '>', '<=', '>='
+  BP_SHIFT,                       // <<, >>
+  BP_LINE,                        // '+', '-'
+  BP_POINT,                       // '*', '/', '%'
+  BP_EXPONENT,                    // '^'
 
   BP_COUNT,
 } e_precedence;
 
 const e_precedence operatorPrecedence[OP_COUNT] = {
-    // Maybe equals (=) too, but is currently used for printing the result to the console and also to assign variables and new functions.
-    [OP_SMALLER_THAN] = BP_BOOLEAN_CHECK,
-    [OP_BIGGER_THAN] = BP_BOOLEAN_CHECK,
-    [OP_EQUALS_EQUALS] = BP_BOOLEAN_CHECK,
-    [OP_NOT_EQUALS] = BP_BOOLEAN_CHECK,
-    [OP_SMALLER_THAN_OR_EQUALS] = BP_BOOLEAN_CHECK,
-    [OP_BIGGER_THAN_OR_EQUALS] = BP_BOOLEAN_CHECK,
+    [OP_OR_OR] = BP_BOOLEAN_OR_OR,
+    [OP_AND_AND] = BP_BOOLEAN_AND_AND,
+    [OP_BIT_OR] = BP_BIT_OR,
+    [OP_BIT_XOR] = BP_BIT_XOR,
+    [OP_BIT_AND] = BP_BIT_AND,
+    [OP_EQUALS_EQUALS] = BP_BOOLEAN_IS_EQUALS,
+    [OP_NOT_EQUALS] = BP_BOOLEAN_IS_EQUALS,
+    [OP_SMALLER_THAN] = BP_BOOLEAN_SMALLER_BIGGER_THAN,
+    [OP_BIGGER_THAN] = BP_BOOLEAN_SMALLER_BIGGER_THAN,
+    [OP_SMALLER_THAN_OR_EQUALS] = BP_BOOLEAN_SMALLER_BIGGER_THAN,
+    [OP_BIGGER_THAN_OR_EQUALS] = BP_BOOLEAN_SMALLER_BIGGER_THAN,
+    [OP_BIT_LEFT_SHIFT] = BP_SHIFT,
+    [OP_BIT_RIGHT_SHIFT] = BP_SHIFT,
     [OP_ADD] = BP_LINE,
     [OP_SUB] = BP_LINE,
     [OP_MUL] = BP_POINT,
     [OP_DIV] = BP_POINT,
+    [OP_MOD] = BP_POINT,
     [OP_POW] = BP_EXPONENT,
 };
 
 const bool operatorRightAssociative[OP_COUNT] = {
+    // NUMBER OPERATORS
+    [OP_ADD] = false,
+    [OP_SUB] = false,
+    [OP_MUL] = false,
+    [OP_DIV] = false,
+    [OP_MOD] = false,
+    [OP_POW] = true,
+    // BOOLEAN NUMBER OPERATORS
     [OP_SMALLER_THAN] = false,
     [OP_BIGGER_THAN] = false,
     [OP_EQUALS_EQUALS] = false,
     [OP_NOT_EQUALS] = false,
     [OP_SMALLER_THAN_OR_EQUALS] = false,
     [OP_BIGGER_THAN_OR_EQUALS] = false,
-    [OP_ADD] = false,
-    [OP_SUB] = false,
-    [OP_MUL] = false,
-    [OP_DIV] = false,
-    [OP_POW] = true,
+    // BOOLEAN CHECK OPERATORS
+    [OP_AND_AND] = false,
+    [OP_OR_OR] = false,
+    // BITWISE OPERATORS
+    [OP_BIT_AND] = false,
+    [OP_BIT_XOR] = false,
+    [OP_BIT_OR] = false,
+    [OP_BIT_LEFT_SHIFT] = false,
+    [OP_BIT_RIGHT_SHIFT] = false,
 };
 
 const char *operatorTypeNames[OP_COUNT] = {
@@ -112,14 +155,24 @@ const char *operatorTypeNames[OP_COUNT] = {
     [OP_SUB] = "minus",
     [OP_MUL] = "multiply",
     [OP_DIV] = "divide",
+    [OP_MOD] = "modulo",
     [OP_POW] = "power",
-    // BOOLEAN OPERATORS
+    // BOOLEAN NUMBER OPERATORS
     [OP_SMALLER_THAN] = "smaller-than",
     [OP_BIGGER_THAN] = "bigger-than",
     [OP_EQUALS_EQUALS] = "equals-equals",
     [OP_NOT_EQUALS] = "not-equals",
     [OP_SMALLER_THAN_OR_EQUALS] = "smaller-than-or-equals",
     [OP_BIGGER_THAN_OR_EQUALS] = "bigger-than-or-equals",
+    // BOOLEAN CHECK OPERATORS
+    [OP_AND_AND] = "and-and",
+    [OP_OR_OR] = "or-or",
+    // BITWISE OPERATORS
+    [OP_BIT_AND] = "bit-and",
+    [OP_BIT_XOR] = "bit-xor",
+    [OP_BIT_OR] = "bit-or",
+    [OP_BIT_LEFT_SHIFT] = "bit-left-shift",
+    [OP_BIT_RIGHT_SHIFT] = "bit-right-shift",
 };
 
 e_operator_type cstr_to_operator_type_ex(const char *cstr, size_t len)
@@ -200,6 +253,81 @@ e_precedence next_op_prec_by_type(e_operator_type type)
   if (!info.rightAssoc)
     nextMinPrec++;
   return nextMinPrec;
+}
+
+typedef enum
+{
+  UOP_BOOL_NOT, // !
+  UOP_BIT_NOT,  // ~
+
+  UOP_COUNT,
+  UOP_INVALID
+} e_unary_operator_type;
+
+static_assert(UOP_COUNT == 2, "Amount of unary-operator-types has changed!");
+
+const char *unaryOperatorTypeIdentifiers[UOP_COUNT] = {
+    [UOP_BOOL_NOT] = "|",
+    [UOP_BIT_NOT] = "~",
+};
+
+const char *unaryOperatorTypeNames[UOP_COUNT] = {
+    [UOP_BOOL_NOT] = "unary-bool-not",
+    [UOP_BIT_NOT] = "unary-bit-not",
+};
+
+e_unary_operator_type cstr_to_unary_operator_type_ex(const char *cstr, size_t len)
+{
+  if (!cstr || len == 0)
+    return UOP_INVALID;
+
+  for (size_t i = 0; i < UOP_COUNT; ++i)
+    if (strlen(unaryOperatorTypeIdentifiers[i]) == len &&
+        strncmp(cstr, unaryOperatorTypeIdentifiers[i], len) == 0)
+      return (e_unary_operator_type)i;
+
+  return UOP_INVALID;
+}
+
+e_unary_operator_type cstr_to_unary_operator_type(const char *cstr)
+{
+  if (!cstr)
+    return UOP_INVALID;
+
+  for (size_t i = 0; i < UOP_COUNT; ++i)
+    if (strlen(cstr) == strlen(unaryOperatorTypeIdentifiers[i]) &&
+        strcmp(cstr, unaryOperatorTypeIdentifiers[i]) == 0)
+      return (e_unary_operator_type)i;
+
+  return UOP_INVALID;
+}
+
+e_unary_operator_type ss_to_unary_operator_type(string_slice_t *name)
+{
+  if (!name || name->len == 0)
+    return UOP_INVALID;
+
+  for (size_t i = 0; i < UOP_COUNT; ++i)
+    if (name->len == strlen(unaryOperatorTypeIdentifiers[i]) &&
+        strncmp(name->src, unaryOperatorTypeIdentifiers[i], name->len) == 0)
+      return (e_unary_operator_type)i;
+
+  return UOP_INVALID;
+}
+
+bool cstr_is_unary_operator_type_ex(const char *cstr, size_t len)
+{
+  return cstr_to_unary_operator_type_ex(cstr, len) != UOP_INVALID;
+}
+
+bool cstr_is_unary_operator_type(const char *cstr)
+{
+  return cstr_to_unary_operator_type(cstr) != UOP_INVALID;
+}
+
+bool ss_is_unary_operator(string_slice_t *ss)
+{
+  return ss_to_unary_operator_type(ss) != UOP_INVALID;
 }
 
 // Reference: https://en.wikipedia.org/wiki/List_of_mathematical_constants
@@ -528,7 +656,6 @@ typedef enum
   // [x+1]: For lists
   PT_OBRACKET,
   PT_CBRACKET,
-  // TODO: Rethink '|x+1|': For absolute value. Maybe just use a function. '||' or '|' could be later used for 'binary or', or 'or or' for boolean checks.
   // TODO: '{x+1}': Future feature
   // TODO: '<x+1>': Future feature
 
@@ -606,80 +733,34 @@ bool ss_is_paren(string_slice_t *ss)
   return ss_to_paren_type(ss) != PT_INVALID;
 }
 
-// e_paren_type char_to_paren_type(const char c)
-// {
-//   for (size_t i = 0; i < PT_COUNT; ++i)
-//   {
-//     if (parenTypeIdentifiers[i] == c)
-//       return (e_paren_type)i;
-//   }
-
-//   return PT_INVALID;
-// }
-
-// e_paren_type cstr_to_paren_type_ex(const char *cstr, size_t len)
-// {
-//   if (!cstr || len != 1)
-//     return PT_INVALID;
-
-//   return char_to_paren_type(cstr[0]);
-// }
-
-// e_paren_type cstr_to_paren_type(const char *cstr)
-// {
-//   if (!cstr || strlen(cstr) != 1)
-//     return PT_INVALID;
-
-//   return char_to_paren_type(cstr[0]);
-// }
-
-// e_paren_type ss_to_paren_type(string_slice_t *name)
-// {
-//   if (!name || name->len != 1)
-//     return PT_INVALID;
-
-//   return char_to_paren_type(*name->src);
-// }
-
-// bool c_is_paren(char c)
-// {
-//   return char_to_paren_type(c) != PT_INVALID;
-// }
-
-// bool cstr_is_paren_ex(const char *cstr, size_t len)
-// {
-//   return cstr_to_paren_type_ex(cstr, len) != PT_INVALID;
-// }
-
-// bool cstr_is_paren(const char *cstr)
-// {
-//   return cstr_to_paren_type(cstr) != PT_INVALID;
-// }
-
-// bool ss_is_paren(string_slice_t *ss)
-// {
-//   return ss_to_paren_type(ss) != PT_INVALID;
-// }
-
 typedef enum
 {
-  CLT_COMMA,  // ,
-  CLT_EQUALS, // =
+  CLT_COMMA,             // ,
+  CLT_EQUALS,            // =
+  CLT_POINT,             // .
+  CLT_EXCLAMATION_POINT, // !
+  CLT_QUESTION_MARK,     // ?
 
   CLT_COUNT,
   CLT_INVALID
 } e_common_literal_type;
 
-static_assert(CLT_COUNT == 2, "Amount of common-literal-types has changed!");
+static_assert(CLT_COUNT == 5, "Amount of common-literal-types has changed!");
 
 const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_COMMA] = ",",
     [CLT_EQUALS] = "=",
+    [CLT_POINT] = ".",
+    [CLT_EXCLAMATION_POINT] = "!",
+    [CLT_QUESTION_MARK] = "?",
 };
 
 const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_COMMA] = "Comma",
     [CLT_EQUALS] = "Equals",
+    [CLT_POINT] = "Point",
+    [CLT_EXCLAMATION_POINT] = "Exclamation-Point",
+    [CLT_QUESTION_MARK] = "Question-Mark",
 };
 
 e_common_literal_type cstr_to_common_literal_type_ex(const char *cstr, size_t len)
@@ -746,6 +827,8 @@ typedef enum
 {
   // Only numbers like '109', '53.23531'
   TT_NUMBER,
+  // All unary operators like '!', '~'
+  TT_UNARY_OPERATOR,
   // All operators like '+', '-', ...
   TT_OPERATOR,
   // All paren types
@@ -762,10 +845,11 @@ typedef enum
   TT_COUNT
 } e_token_type;
 
-static_assert(TT_COUNT == 7, "Amount of token-types have changed");
+static_assert(TT_COUNT == 8, "Amount of token-types have changed");
 
 const char *tokenTypeNames[TT_COUNT] = {
     [TT_NUMBER] = "Number",
+    [TT_UNARY_OPERATOR] = "Unary-Operator",
     [TT_OPERATOR] = "Operator",
     [TT_PAREN] = "Parenthesis",
     [TT_LITERAL] = "Literal",
@@ -805,6 +889,7 @@ typedef struct
 typedef union
 {
   number_value_t number;
+  e_unary_operator_type uop;
   e_operator_type op;
   e_paren_type paren;
   e_common_literal_type literal;
@@ -864,6 +949,14 @@ token_t token_number_double(double value, input_token_t *currTok)
   token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
   token.as.number.type = NVT_DOUBLE;
   token.as.number.as.doubleNumber = value;
+  return token;
+}
+
+token_t token_unary_operator(e_unary_operator_type value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_UNARY_OPERATOR, currTok->pos, currTok);
+  token.as.uop = value;
   return token;
 }
 
@@ -935,6 +1028,16 @@ bool tok_is_eof(token_t *token)
 bool tok_is_end(token_t *token)
 {
   return tok_is_eol(token) || tok_is_eof(token);
+}
+
+bool tok_is_specific_unary_operator(token_t *token, e_unary_operator_type type)
+{
+  return tok_is(token, TT_UNARY_OPERATOR) && token->as.uop == type;
+}
+
+bool tok_not_specific_unary_operator(token_t *token, e_unary_operator_type type)
+{
+  return tok_not(token, TT_UNARY_OPERATOR) || token->as.uop != type;
 }
 
 bool tok_is_specific_operator(token_t *token, e_operator_type type)
@@ -1225,6 +1328,20 @@ bool lex_current_not(lexer_t *lexer, e_token_type tt)
   return tok_not(lex_current(lexer), tt);
 }
 
+bool lex_current_is_specific_unary_operator(lexer_t *lexer, e_unary_operator_type uot)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  return tok_is_specific_unary_operator(lex_current(lexer), uot);
+}
+
+bool lex_current_not_specific_unary_operator(lexer_t *lexer, e_unary_operator_type uot)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  return tok_not_specific_unary_operator(lex_current(lexer), uot);
+}
+
 bool lex_current_is_specific_operator(lexer_t *lexer, e_operator_type ot)
 {
   assert(lexer);
@@ -1324,7 +1441,15 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     }
     case IT_LITERAL:
     {
-      if (ss_is_operator(&currentToken->value))
+      if (ss_is_unary_operator(&currentToken->value))
+      {
+        e_unary_operator_type uop = ss_to_unary_operator_type(&currentToken->value);
+        if (uop == UOP_INVALID)
+          UNREACHABLE("Invalid unary-operator-type!");
+
+        lexer_append(arena, &lexer, token_unary_operator(uop, currentToken));
+      }
+      else if (ss_is_operator(&currentToken->value))
       {
         e_operator_type op = ss_to_operator_type(&currentToken->value);
         if (op == OP_INVALID)
@@ -1467,6 +1592,9 @@ void lexer_print(lexer_t *lexer)
       }
     }
     break;
+    case TT_UNARY_OPERATOR:
+      printf("(%s)", unaryOperatorTypeNames[token->as.uop]);
+      break;
     case TT_OPERATOR:
       printf("(%s): precedence: %d, right-associative: %s", operatorTypeNames[token->as.op], operatorPrecedence[token->as.op], bool_cstr(operatorRightAssociative[token->as.op]));
       break;

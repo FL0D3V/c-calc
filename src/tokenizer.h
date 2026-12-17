@@ -197,15 +197,23 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     {
         char current = ss_get_current(ss);
 
-        if (!isascii(current) || !isgraph(current) || (!isdigit(current) && current != DECIMAL_SEPERATOR_CHARACTER))
+        if (!isascii(current) || !isgraph(current) || (!isdigit(current) && !c_is_decimal_seperator(current)))
             break;
 
         ss_seek(ss);
     }
 
     size_t length = ss_current_cursor(ss) - numberStartPos.cursor;
+
     if (length == 0)
         return false;
+
+    // Only a decimal char found. Will get ignored and handled by literal checking.
+    if (length == 1 && c_is_decimal_seperator(*startPtr))
+    {
+        ss_revert_seek(ss);
+        return false;
+    }
 
     tokenizer_append(arena, tokenizer, startPtr, length, numberStartPos, IT_NUMBER);
 
@@ -254,11 +262,6 @@ bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     return true;
 }
 
-bool is_lit(char c)
-{
-    return isascii(c) && isgraph(c) && ispunct(c) && !isalpha(c) && !isdigit(c);
-}
-
 // Tokenizes a single character literal if valid.
 bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
@@ -272,13 +275,12 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
     char current = ss_get_current(ss);
 
-    if (is_lit(current))
+    if (c_is_literal(current))
     {
         if (ss_can_peek(ss))
         {
             char next = ss_peek(ss);
-
-            if (is_lit(next))
+            if (c_is_literal(next))
             {
                 switch (current)
                 {
@@ -286,17 +288,41 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
                 case '!':
                 case '<':
                 case '>':
-                {
                     if (next == '=')
                     {
                         tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
-
                         ss_seek(ss);
                         ss_seek(ss);
-
                         return true;
                     }
-                }
+                    break;
+                case '|':
+                    if (next == '|')
+                    {
+                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
+                        ss_seek(ss);
+                        ss_seek(ss);
+                        return true;
+                    }
+                    break;
+                case '&':
+                    if (next == '&')
+                    {
+                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
+                        ss_seek(ss);
+                        ss_seek(ss);
+                        return true;
+                    }
+                    break;
+                case '^': // TODO: Rethink!
+                    if (next == '^')
+                    {
+                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
+                        ss_seek(ss);
+                        ss_seek(ss);
+                        return true;
+                    }
+                    break;
                 default:
                     break;
                 }
@@ -305,7 +331,6 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
         tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_line_pos(ss), IT_LITERAL);
         ss_seek(ss);
-
         return true;
     }
 
