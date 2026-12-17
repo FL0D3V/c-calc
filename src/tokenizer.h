@@ -254,6 +254,11 @@ bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     return true;
 }
 
+bool is_lit(char c)
+{
+    return isascii(c) && isgraph(c) && ispunct(c) && !isalpha(c) && !isdigit(c);
+}
+
 // Tokenizes a single character literal if valid.
 bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 {
@@ -267,15 +272,44 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
     char current = ss_get_current(ss);
 
-    bool isLiteral = isascii(current) && isgraph(current) && ispunct(current) && !isalpha(current) && !isdigit(current);
-
-    if (isLiteral)
+    if (is_lit(current))
     {
+        if (ss_can_peek(ss))
+        {
+            char next = ss_peek(ss);
+
+            if (is_lit(next))
+            {
+                switch (current)
+                {
+                case '=':
+                case '!':
+                case '<':
+                case '>':
+                {
+                    if (next == '=')
+                    {
+                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
+
+                        ss_seek(ss);
+                        ss_seek(ss);
+
+                        return true;
+                    }
+                }
+                default:
+                    break;
+                }
+            }
+        }
+
         tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_line_pos(ss), IT_LITERAL);
         ss_seek(ss);
+
+        return true;
     }
 
-    return isLiteral;
+    return false;
 }
 
 void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice_t *ss)

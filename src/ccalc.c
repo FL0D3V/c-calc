@@ -718,7 +718,7 @@ void print_available_operators()
 {
   printf("Supported operators [USAGE, NAME]:\n");
   for (size_t i = 0; i < OP_COUNT; ++i)
-    printf("    \033[30m%-*c\033[0m   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
+    printf("    \033[30m%-*s\033[0m   %s\n", 1, operatorTypeIdentifiers[i], operatorTypeNames[i]);
 }
 
 void print_available_function()

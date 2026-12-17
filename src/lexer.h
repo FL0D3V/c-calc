@@ -27,31 +27,49 @@
 
 typedef enum
 {
+  // NUMBER OPERATORS
   OP_ADD,
   OP_SUB,
   OP_MUL,
   OP_DIV,
   OP_POW,
+  // BOOLEAN OPERATORS
+  OP_SMALLER_THAN,           // <
+  OP_BIGGER_THAN,            // >
+  OP_EQUALS_EQUALS,          // ==
+  OP_NOT_EQUALS,             // !=
+  OP_SMALLER_THAN_OR_EQUALS, // <=
+  OP_BIGGER_THAN_OR_EQUALS,  // >=
+  // TODO: Rethink!
+  // CLT_AND_AND,                // &&
+  // CLT_OR_OR,                  // ||
 
   OP_COUNT,
   OP_INVALID
 } e_operator_type;
 
-static_assert(OP_COUNT == 5, "Amount of operator-types have changed");
+static_assert(OP_COUNT == 11, "Amount of operator-types have changed");
 
-const char operatorTypeIdentifiers[OP_COUNT] = {
-    [OP_ADD] = '+',
-    [OP_SUB] = '-',
-    [OP_MUL] = '*',
-    [OP_DIV] = '/',
-    [OP_POW] = '^',
+const char *operatorTypeIdentifiers[OP_COUNT] = {
+    // NUMBER OPERATORS
+    [OP_ADD] = "+",
+    [OP_SUB] = "-",
+    [OP_MUL] = "*",
+    [OP_DIV] = "/",
+    [OP_POW] = "^",
+    // BOOLEAN OPERATORS
+    [OP_SMALLER_THAN] = "<",
+    [OP_BIGGER_THAN] = ">",
+    [OP_EQUALS_EQUALS] = "==",
+    [OP_NOT_EQUALS] = "!=",
+    [OP_SMALLER_THAN_OR_EQUALS] = "<=",
+    [OP_BIGGER_THAN_OR_EQUALS] = ">=",
 };
 
-// Exponents -> Mult / Divide -> Plus / Minus
+// Exponents -> Mult / Divide -> Plus / Minus -> Boolean checks
 typedef enum
 {
-  // If equality checks should be implemented.
-  // BP_EQUALITY_CHECK, // E.g. -> '==', '!='
+  BP_BOOLEAN_CHECK, // E.g. -> '==', '!='
   BP_LINE,
   BP_POINT,
   BP_EXPONENT,
@@ -60,9 +78,13 @@ typedef enum
 } e_precedence;
 
 const e_precedence operatorPrecedence[OP_COUNT] = {
-    // If equality checks should be implemented.
-    // [OP_IS_EQUAL_TO] = BP_EQUALITY_CHECK,
-    // [OP_NOT_EQUAL_TO] = BP_EQUALITY_CHECK,
+    // Maybe equals (=) too, but is currently used for printing the result to the console and also to assign variables and new functions.
+    [OP_SMALLER_THAN] = BP_BOOLEAN_CHECK,
+    [OP_BIGGER_THAN] = BP_BOOLEAN_CHECK,
+    [OP_EQUALS_EQUALS] = BP_BOOLEAN_CHECK,
+    [OP_NOT_EQUALS] = BP_BOOLEAN_CHECK,
+    [OP_SMALLER_THAN_OR_EQUALS] = BP_BOOLEAN_CHECK,
+    [OP_BIGGER_THAN_OR_EQUALS] = BP_BOOLEAN_CHECK,
     [OP_ADD] = BP_LINE,
     [OP_SUB] = BP_LINE,
     [OP_MUL] = BP_POINT,
@@ -71,12 +93,88 @@ const e_precedence operatorPrecedence[OP_COUNT] = {
 };
 
 const bool operatorRightAssociative[OP_COUNT] = {
+    [OP_SMALLER_THAN] = false,
+    [OP_BIGGER_THAN] = false,
+    [OP_EQUALS_EQUALS] = false,
+    [OP_NOT_EQUALS] = false,
+    [OP_SMALLER_THAN_OR_EQUALS] = false,
+    [OP_BIGGER_THAN_OR_EQUALS] = false,
     [OP_ADD] = false,
     [OP_SUB] = false,
     [OP_MUL] = false,
     [OP_DIV] = false,
     [OP_POW] = true,
 };
+
+const char *operatorTypeNames[OP_COUNT] = {
+    // NUMBER OPERATORS
+    [OP_ADD] = "plus",
+    [OP_SUB] = "minus",
+    [OP_MUL] = "multiply",
+    [OP_DIV] = "divide",
+    [OP_POW] = "power",
+    // BOOLEAN OPERATORS
+    [OP_SMALLER_THAN] = "smaller-than",
+    [OP_BIGGER_THAN] = "bigger-than",
+    [OP_EQUALS_EQUALS] = "equals-equals",
+    [OP_NOT_EQUALS] = "not-equals",
+    [OP_SMALLER_THAN_OR_EQUALS] = "smaller-than-or-equals",
+    [OP_BIGGER_THAN_OR_EQUALS] = "bigger-than-or-equals",
+};
+
+e_operator_type cstr_to_operator_type_ex(const char *cstr, size_t len)
+{
+  if (!cstr || len == 0)
+    return OP_INVALID;
+
+  for (size_t i = 0; i < OP_COUNT; ++i)
+    if (strlen(operatorTypeIdentifiers[i]) == len &&
+        strncmp(cstr, operatorTypeIdentifiers[i], len) == 0)
+      return (e_operator_type)i;
+
+  return OP_INVALID;
+}
+
+e_operator_type cstr_to_operator_type(const char *cstr)
+{
+  if (!cstr)
+    return OP_INVALID;
+
+  for (size_t i = 0; i < OP_COUNT; ++i)
+    if (strlen(cstr) == strlen(operatorTypeIdentifiers[i]) &&
+        strcmp(cstr, operatorTypeIdentifiers[i]) == 0)
+      return (e_operator_type)i;
+
+  return OP_INVALID;
+}
+
+e_operator_type ss_to_operator_type(string_slice_t *name)
+{
+  if (!name || name->len == 0)
+    return OP_INVALID;
+
+  for (size_t i = 0; i < OP_COUNT; ++i)
+    if (name->len == strlen(operatorTypeIdentifiers[i]) &&
+        strncmp(name->src, operatorTypeIdentifiers[i], name->len) == 0)
+      return (e_operator_type)i;
+
+  return OP_INVALID;
+}
+
+bool cstr_is_operator_type_ex(const char *cstr, size_t len)
+{
+  return cstr_to_operator_type_ex(cstr, len) != OP_INVALID;
+}
+
+bool cstr_is_operator_type(const char *cstr)
+{
+  return cstr_to_operator_type(cstr) != OP_INVALID;
+}
+
+bool ss_is_operator(string_slice_t *ss)
+{
+  return ss_to_operator_type(ss) != OP_INVALID;
+}
 
 typedef struct
 {
@@ -102,69 +200,6 @@ e_precedence next_op_prec_by_type(e_operator_type type)
   if (!info.rightAssoc)
     nextMinPrec++;
   return nextMinPrec;
-}
-
-const char *operatorTypeNames[OP_COUNT] = {
-    [OP_ADD] = "plus",
-    [OP_SUB] = "minus",
-    [OP_MUL] = "multiply",
-    [OP_DIV] = "divide",
-    [OP_POW] = "power",
-};
-
-e_operator_type char_to_operator_type(const char c)
-{
-  for (size_t i = 0; i < OP_COUNT; ++i)
-  {
-    if (operatorTypeIdentifiers[i] == c)
-      return (e_operator_type)i;
-  }
-
-  return OP_INVALID;
-}
-
-e_operator_type cstr_to_operator_type(const char *cstr)
-{
-  if (!cstr || strlen(cstr) != 1)
-    return OP_INVALID;
-
-  return char_to_operator_type(cstr[0]);
-}
-
-e_operator_type cstr_to_operator_type_ex(const char *cstr, size_t len)
-{
-  if (!cstr || len != 1)
-    return OP_INVALID;
-
-  return char_to_operator_type(cstr[0]);
-}
-
-e_operator_type ss_to_operator_type(string_slice_t *name)
-{
-  if (!name || name->len != 1)
-    return OP_INVALID;
-
-  return char_to_operator_type(*name->src);
-}
-
-bool c_is_operator(char c)
-{
-  return char_to_operator_type(c) != OP_INVALID;
-}
-
-bool cstr_is_operator(const char *cstr)
-{
-  return cstr_to_operator_type(cstr) != OP_INVALID;
-}
-
-bool cstr_is_operator_ex(const char *cstr, size_t len)
-{
-  return cstr_to_operator_type_ex(cstr, len) != OP_INVALID;
-}
-
-bool ss_is_operator(string_slice_t *ss)
-{
-  return ss_to_operator_type(ss) != OP_INVALID;
 }
 
 // Reference: https://en.wikipedia.org/wiki/List_of_mathematical_constants
@@ -314,7 +349,7 @@ typedef enum
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 28, "Amount of function-types have changed");
+static_assert(FT_COUNT == 28, "Amount of function-types has changed!");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -483,22 +518,27 @@ bool ss_is_function_type(string_slice_t *ss)
 
 typedef enum
 {
+  // (x+1): For precedence handling inside an expression.
   PT_OPAREN,
   PT_CPAREN,
+  // [x+1]: For lists
   PT_OBRACKET,
   PT_CBRACKET,
+  // TODO: Rethink '|x+1|': For absolute value. Maybe just use a function. '||' or '|' could be later used for 'binary or', or 'or or' for boolean checks.
+  // TODO: '{x+1}': Future feature
+  // TODO: '<x+1>': Future feature
 
   PT_COUNT,
   PT_INVALID
 } e_paren_type;
 
-static_assert(PT_COUNT == 4, "Amount of paren-types have changed");
+static_assert(PT_COUNT == 4, "Amount of paren-types has changed!");
 
-const char parenTypeIdentifiers[PT_COUNT] = {
-    [PT_OPAREN] = '(',
-    [PT_CPAREN] = ')',
-    [PT_OBRACKET] = '[',
-    [PT_CBRACKET] = ']',
+const char *parenTypeIdentifiers[PT_COUNT] = {
+    [PT_OPAREN] = "(",
+    [PT_CPAREN] = ")",
+    [PT_OBRACKET] = "[",
+    [PT_CBRACKET] = "]",
 };
 
 const char *parenTypeNames[PT_COUNT] = {
@@ -508,52 +548,51 @@ const char *parenTypeNames[PT_COUNT] = {
     [PT_CBRACKET] = "Close-Bracket",
 };
 
-e_paren_type char_to_paren_type(const char c)
+e_paren_type cstr_to_paren_type_ex(const char *cstr, size_t len)
 {
+  if (!cstr || len == 0)
+    return PT_INVALID;
+
   for (size_t i = 0; i < PT_COUNT; ++i)
-  {
-    if (parenTypeIdentifiers[i] == c)
+    if (strlen(parenTypeIdentifiers[i]) == len &&
+        strncmp(cstr, parenTypeIdentifiers[i], len) == 0)
       return (e_paren_type)i;
-  }
 
   return PT_INVALID;
 }
 
-e_paren_type cstr_to_paren_type_ex(const char *cstr, size_t len)
-{
-  if (!cstr || len != 1)
-    return PT_INVALID;
-
-  return char_to_paren_type(cstr[0]);
-}
-
 e_paren_type cstr_to_paren_type(const char *cstr)
 {
-  if (!cstr || strlen(cstr) != 1)
+  if (!cstr)
     return PT_INVALID;
 
-  return char_to_paren_type(cstr[0]);
+  for (size_t i = 0; i < PT_COUNT; ++i)
+    if (strlen(cstr) == strlen(parenTypeIdentifiers[i]) &&
+        strcmp(cstr, parenTypeIdentifiers[i]) == 0)
+      return (e_paren_type)i;
+
+  return PT_INVALID;
 }
 
 e_paren_type ss_to_paren_type(string_slice_t *name)
 {
-  if (!name || name->len != 1)
+  if (!name || name->len == 0)
     return PT_INVALID;
 
-  return char_to_paren_type(*name->src);
+  for (size_t i = 0; i < PT_COUNT; ++i)
+    if (name->len == strlen(parenTypeIdentifiers[i]) &&
+        strncmp(name->src, parenTypeIdentifiers[i], name->len) == 0)
+      return (e_paren_type)i;
+
+  return PT_INVALID;
 }
 
-bool c_is_paren(char c)
-{
-  return char_to_paren_type(c) != PT_INVALID;
-}
-
-bool cstr_is_paren_ex(const char *cstr, size_t len)
+bool cstr_is_paren_type_ex(const char *cstr, size_t len)
 {
   return cstr_to_paren_type_ex(cstr, len) != PT_INVALID;
 }
 
-bool cstr_is_paren(const char *cstr)
+bool cstr_is_paren_type(const char *cstr)
 {
   return cstr_to_paren_type(cstr) != PT_INVALID;
 }
@@ -563,21 +602,75 @@ bool ss_is_paren(string_slice_t *ss)
   return ss_to_paren_type(ss) != PT_INVALID;
 }
 
-// TODO: Rethink! Maybe add later here also !=, <=, >=, <, > or add it to symbols.
+// e_paren_type char_to_paren_type(const char c)
+// {
+//   for (size_t i = 0; i < PT_COUNT; ++i)
+//   {
+//     if (parenTypeIdentifiers[i] == c)
+//       return (e_paren_type)i;
+//   }
+
+//   return PT_INVALID;
+// }
+
+// e_paren_type cstr_to_paren_type_ex(const char *cstr, size_t len)
+// {
+//   if (!cstr || len != 1)
+//     return PT_INVALID;
+
+//   return char_to_paren_type(cstr[0]);
+// }
+
+// e_paren_type cstr_to_paren_type(const char *cstr)
+// {
+//   if (!cstr || strlen(cstr) != 1)
+//     return PT_INVALID;
+
+//   return char_to_paren_type(cstr[0]);
+// }
+
+// e_paren_type ss_to_paren_type(string_slice_t *name)
+// {
+//   if (!name || name->len != 1)
+//     return PT_INVALID;
+
+//   return char_to_paren_type(*name->src);
+// }
+
+// bool c_is_paren(char c)
+// {
+//   return char_to_paren_type(c) != PT_INVALID;
+// }
+
+// bool cstr_is_paren_ex(const char *cstr, size_t len)
+// {
+//   return cstr_to_paren_type_ex(cstr, len) != PT_INVALID;
+// }
+
+// bool cstr_is_paren(const char *cstr)
+// {
+//   return cstr_to_paren_type(cstr) != PT_INVALID;
+// }
+
+// bool ss_is_paren(string_slice_t *ss)
+// {
+//   return ss_to_paren_type(ss) != PT_INVALID;
+// }
+
 typedef enum
 {
-  CLT_COMMA,
-  CLT_EQUALS,
+  CLT_COMMA,  // ,
+  CLT_EQUALS, // =
 
   CLT_COUNT,
   CLT_INVALID
 } e_common_literal_type;
 
-static_assert(CLT_COUNT == 2, "Amount of common-literal-types have changed");
+static_assert(CLT_COUNT == 2, "Amount of common-literal-types has changed!");
 
-const char commonLiteralTypeIdentifiers[CLT_COUNT] = {
-    [CLT_COMMA] = ',',
-    [CLT_EQUALS] = '=',
+const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
+    [CLT_COMMA] = ",",
+    [CLT_EQUALS] = "=",
 };
 
 const char *commonLiteralTypeNames[CLT_COUNT] = {
@@ -585,52 +678,51 @@ const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_EQUALS] = "Equals",
 };
 
-e_common_literal_type char_to_common_literal_type(const char c)
+e_common_literal_type cstr_to_common_literal_type_ex(const char *cstr, size_t len)
 {
+  if (!cstr || len == 0)
+    return CLT_INVALID;
+
   for (size_t i = 0; i < CLT_COUNT; ++i)
-  {
-    if (commonLiteralTypeIdentifiers[i] == c)
+    if (strlen(commonLiteralTypeIdentifiers[i]) == len &&
+        strncmp(cstr, commonLiteralTypeIdentifiers[i], len) == 0)
       return (e_common_literal_type)i;
-  }
 
   return CLT_INVALID;
 }
 
-e_common_literal_type cstr_to_common_literal_type_ex(const char *cstr, size_t len)
-{
-  if (!cstr || len != 1)
-    return CLT_INVALID;
-
-  return char_to_common_literal_type(cstr[0]);
-}
-
 e_common_literal_type cstr_to_common_literal_type(const char *cstr)
 {
-  if (!cstr || strlen(cstr) != 1)
+  if (!cstr)
     return CLT_INVALID;
 
-  return char_to_common_literal_type(cstr[0]);
+  for (size_t i = 0; i < CLT_COUNT; ++i)
+    if (strlen(cstr) == strlen(commonLiteralTypeIdentifiers[i]) &&
+        strcmp(cstr, commonLiteralTypeIdentifiers[i]) == 0)
+      return (e_common_literal_type)i;
+
+  return CLT_INVALID;
 }
 
-e_common_literal_type ss_to_common_literal_type(string_slice_t *ss)
+e_common_literal_type ss_to_common_literal_type(string_slice_t *name)
 {
-  if (!ss || ss->len != 1)
+  if (!name || name->len == 0)
     return CLT_INVALID;
 
-  return char_to_common_literal_type(*ss->src);
+  for (size_t i = 0; i < CLT_COUNT; ++i)
+    if (name->len == strlen(commonLiteralTypeIdentifiers[i]) &&
+        strncmp(name->src, commonLiteralTypeIdentifiers[i], name->len) == 0)
+      return (e_common_literal_type)i;
+
+  return CLT_INVALID;
 }
 
-bool c_is_common_literal(char c)
-{
-  return char_to_common_literal_type(c) != CLT_INVALID;
-}
-
-bool cstr_is_common_literal_ex(const char *cstr, size_t len)
+bool cstr_is_common_literal_type_ex(const char *cstr, size_t len)
 {
   return cstr_to_common_literal_type_ex(cstr, len) != CLT_INVALID;
 }
 
-bool cstr_is_common_literal(const char *cstr)
+bool cstr_is_common_literal_type(const char *cstr)
 {
   return cstr_to_common_literal_type(cstr) != CLT_INVALID;
 }
@@ -640,10 +732,10 @@ bool ss_is_common_literal(string_slice_t *ss)
   return ss_to_common_literal_type(ss) != CLT_INVALID;
 }
 
-// Literals are all single character tokens.
-bool c_is_literal(char c)
+// All literal tokens. Mostly single character tokens, some 2 characters long.
+bool ss_is_literal(string_slice_t *ss)
 {
-  return c_is_operator(c) || c_is_paren(c) || c_is_common_literal(c);
+  return ss_is_operator(ss) || ss_is_paren(ss) || ss_is_common_literal(ss);
 }
 
 typedef enum
@@ -1206,12 +1298,11 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     return lexer;
   }
 
-  input_token_t *currentToken = NULL;
   input_token_t *lastToken = NULL;
 
   for (size_t i = 0; i < tokenizer->count; ++i)
   {
-    currentToken = tokenizer_at(tokenizer, i);
+    input_token_t *currentToken = tokenizer_at(tokenizer, i);
 
     switch (currentToken->type)
     {
@@ -1323,8 +1414,8 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
 
   // Add the eof token at the end. If the tokenizer is empty, it will be the only token.
   line_pos_t eofPos = {0};
-  if (currentToken)
-    eofPos = line_pos_next(&currentToken->pos);
+  if (lastToken)
+    eofPos = line_pos_next(lastToken->pos);
 
   lexer_append(arena, &lexer, token_eof(eofPos));
 

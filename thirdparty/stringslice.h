@@ -59,10 +59,9 @@ line_pos_t line_pos_new(const char *fileName, size_t cursor, size_t row, size_t 
   };
 }
 
-line_pos_t line_pos_next(line_pos_t *pos)
+line_pos_t line_pos_next(line_pos_t pos)
 {
-  ASSERT_NULL(pos);
-  line_pos_t newPos = *pos;
+  line_pos_t newPos = pos;
   newPos.cursor++;
   newPos.col++;
   return newPos;

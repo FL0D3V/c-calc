@@ -24,6 +24,7 @@ double round_double(double value, int decimal_places)
   return round(value * factor) / factor;
 }
 
+// TODO: Maybe implement these functions for all boolean checks!
 // Compares two doubles up to a specific number of decimal places.
 // Returns true if they match up to the given precision.
 bool compare_doubles(double a, double b, int decimal_places)
