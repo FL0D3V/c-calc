@@ -3626,6 +3626,27 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     return node_constant(arena, pos, node_constant_double(round(value)));
   }
+  case FT_ABS:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!arg)
+      return NULL;
+    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    if (isError)
+      return NULL;
+    double value = constant_value_to_double(constValue, &error);
+    if (error != CVDC_OK)
+    {
+      handle_constant_value_to_double_error_codes(arg->pos, error);
+      return NULL;
+    }
+    return node_constant(arena, pos, node_constant_double(fabs(value)));
+  }
   case FT_FLOOR:
   {
     if (args->count != 1)

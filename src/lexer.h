@@ -320,6 +320,7 @@ typedef enum
   FT_MIN,
   FT_MAX,
   FT_ROUND,
+  FT_ABS,
   FT_FLOOR,
   FT_CEIL,
   FT_LDEXP,
@@ -349,7 +350,7 @@ typedef enum
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 28, "Amount of function-types has changed!");
+static_assert(FT_COUNT == 29, "Amount of function-types has changed!");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -362,6 +363,7 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     [FT_MIN] = "min",
     [FT_MAX] = "max",
     [FT_ROUND] = "round",
+    [FT_ABS] = "abs",
     [FT_FLOOR] = "floor",
     [FT_CEIL] = "ceil",
     [FT_LDEXP] = "ldexp",
@@ -399,6 +401,7 @@ const char *functionTypeNames[FT_COUNT] = {
     [FT_MIN] = "Minimum",
     [FT_MAX] = "Maximum",
     [FT_ROUND] = "Round",
+    [FT_ABS] = "Absolute",
     [FT_FLOOR] = "Floor",
     [FT_CEIL] = "Ceil",
     [FT_LDEXP] = "x * 2 ^ exponent",
@@ -436,6 +439,7 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_MIN] = "Returns the smallest value of the two.",
     [FT_MAX] = "Returns the highest value of the two.",
     [FT_ROUND] = "Round to nearest, half away from zero.",
+    [FT_ABS] = "Returns the absolute of x.",
     [FT_FLOOR] = "Takes a real number x and returns the greatest integer less than or equal to x.",
     [FT_CEIL] = "Maps a real number x to the smallest integer greater than or equal to x.",
     [FT_LDEXP] = "Returns x multiplied by 2 raised to the power of exponent.",
