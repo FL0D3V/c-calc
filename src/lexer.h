@@ -267,7 +267,7 @@ typedef enum
 static_assert(UOP_COUNT == 2, "Amount of unary-operator-types has changed!");
 
 const char *unaryOperatorTypeIdentifiers[UOP_COUNT] = {
-    [UOP_BOOL_NOT] = "|",
+    [UOP_BOOL_NOT] = "!",
     [UOP_BIT_NOT] = "~",
 };
 
@@ -589,10 +589,10 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_LN] = "Returns the natural logarithm (base-e logarithm) of x.",
     [FT_LOG10] = "Returns the common logarithm (base-10 logarithm) of x.",
     // List
-    [FT_SUML] = "Returns the summation of all items inside the list.",
-    [FT_PRODL] = "Returns the product of all items inside the list.",
-    [FT_MINL] = "Returns the smallest value of a given list.",
-    [FT_MAXL] = "Returns the largest value of a given list.",
+    [FT_SUML] = "Returns the summation of all items inside the given list x.",
+    [FT_PRODL] = "Returns the product of all items inside the given list x.",
+    [FT_MINL] = "Returns the smallest value inside the given list x.",
+    [FT_MAXL] = "Returns the biggest value inside the given list x.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)
@@ -735,9 +735,11 @@ bool ss_is_paren(string_slice_t *ss)
 
 typedef enum
 {
-  CLT_COMMA,             // ,
-  CLT_EQUALS,            // =
-  CLT_POINT,             // .
+  CLT_COMMA,  // ,
+  CLT_EQUALS, // =
+  CLT_POINT,  // .
+
+  // TODO: Rethink if needed here!
   CLT_EXCLAMATION_POINT, // !
   CLT_QUESTION_MARK,     // ?
 

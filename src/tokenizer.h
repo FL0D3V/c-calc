@@ -280,6 +280,7 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
         if (ss_can_peek(ss))
         {
             char next = ss_peek(ss);
+
             if (c_is_literal(next))
             {
                 switch (current)
@@ -288,7 +289,9 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
                 case '!':
                 case '<':
                 case '>':
-                    if (next == '=')
+                    if ((next == '=') ||
+                        (current == '<' && next == '<') ||
+                        (current == '>' && next == '>'))
                     {
                         tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
                         ss_seek(ss);
@@ -314,7 +317,7 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
                         return true;
                     }
                     break;
-                case '^': // TODO: Rethink!
+                case '^': // TODO: Rethink! Used for xor
                     if (next == '^')
                     {
                         tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
