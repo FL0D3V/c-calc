@@ -3,56 +3,20 @@
 
 #include "lexer.h"
 
-#define _PARSER_ERROR_EX(type, linePos, message, arg) \
-  do                                                  \
-  {                                                   \
-    PRINT_LINE_POS_ERROR(stderr, linePos, type);      \
-    fprintf(stderr, message "\n", arg);               \
-  } while (0)
+#define G_ERROR_NAME "\033[31mERROR\033[0m"
+#define G_ERROR(message) PRINT_ERROR(G_ERROR_NAME, message)
 
-#define _PARSER_ERROR(type, linePos, message)    \
-  do                                             \
-  {                                              \
-    PRINT_LINE_POS_ERROR(stderr, linePos, type); \
-    fprintf(stderr, "%s\n", message);            \
-  } while (0)
+#define S_ERROR_NAME "\033[31mSEMANTIC-ERROR\033[0m"
+#define S_ERROR_EX(linePos, message, arg) PRINT_LINE_ERROR_EX(S_ERROR_NAME, linePos, message, arg)
+#define S_ERROR(linePos, message) PRINT_LINE_ERROR(S_ERROR_NAME, linePos, message)
+#define S_ERROR_SS(linePos, message, ss) PRINT_LINE_ERROR_SS(S_ERROR_NAME, linePos, message, ss)
+#define S_ERROR_SV(linePos, message, sv) PRINT_LINE_ERROR_SV(S_ERROR_NAME, linePos, message, sv)
 
-#define _PARSER_ERROR_SS_2(type, linePos, message, ss, arg) \
-  do                                                        \
-  {                                                         \
-    PRINT_LINE_POS_ERROR(stderr, linePos, type);            \
-    fprintf(stderr, message "\n", SS_ARG(ss), arg);         \
-  } while (0)
-
-#define _PARSER_ERROR_SS(type, linePos, message, ss) \
-  do                                                 \
-  {                                                  \
-    PRINT_LINE_POS_ERROR(stderr, linePos, type);     \
-    fprintf(stderr, message "\n", SS_ARG(ss));       \
-  } while (0)
-
-#define _PARSER_ERROR_SV(type, linePos, message, sv) \
-  do                                                 \
-  {                                                  \
-    PRINT_LINE_POS_ERROR(stderr, linePos, type);     \
-    fprintf(stderr, message "\n", SV_ARG(sv));       \
-  } while (0)
-
-#define _G_ERROR_NAME "\033[31mERROR\033[0m"
-#define G_ERROR(message) \
-  fprintf(stderr, _G_ERROR_NAME ": %s\n", message)
-
-#define _S_ERROR_NAME "\033[31mSEMANTIC-ERROR\033[0m"
-#define S_ERROR_EX(linePos, message, arg) _PARSER_ERROR_EX(_S_ERROR_NAME, linePos, message, arg)
-#define S_ERROR(linePos, message) _PARSER_ERROR(_S_ERROR_NAME, linePos, message)
-#define S_ERROR_SS(linePos, message, ss) _PARSER_ERROR_SS(_S_ERROR_NAME, linePos, message, ss)
-#define S_ERROR_SV(linePos, message, sv) _PARSER_ERROR_SV(_S_ERROR_NAME, linePos, message, sv)
-
-#define _E_ERROR_NAME "\033[31mEVALUATION-ERROR\033[0m"
-#define E_ERROR_EX(linePos, message, arg) _PARSER_ERROR_EX(_E_ERROR_NAME, linePos, message, arg)
-#define E_ERROR(linePos, message) _PARSER_ERROR(_E_ERROR_NAME, linePos, message)
-#define E_ERROR_SS_2(linePos, message, ss, arg) _PARSER_ERROR_SS_2(_E_ERROR_NAME, linePos, message, ss, arg)
-#define E_ERROR_SS(linePos, message, ss) _PARSER_ERROR_SS(_E_ERROR_NAME, linePos, message, ss)
+#define E_ERROR_NAME "\033[31mEVALUATION-ERROR\033[0m"
+#define E_ERROR_EX(linePos, message, arg) PRINT_LINE_ERROR_EX(E_ERROR_NAME, linePos, message, arg)
+#define E_ERROR(linePos, message) PRINT_LINE_ERROR(E_ERROR_NAME, linePos, message)
+#define E_ERROR_SS_2(linePos, message, ss, arg) PRINT_LINE_ERROR_SS_2(E_ERROR_NAME, linePos, message, ss, arg)
+#define E_ERROR_SS(linePos, message, ss) PRINT_LINE_ERROR_SS(E_ERROR_NAME, linePos, message, ss)
 
 // TODO: Maybe remove!
 #define DEBUG_PRINT_TOK_EX_2(tok, idx, d) printf("DEPTH(%zu), TOKEN(%zu) = %s\n", d, idx, tokenTypeNames[(tok)->type])
@@ -60,12 +24,7 @@
 #define DEBUG_PRINT_TOK(tok) printf("TOKEN = %s\n", tokenTypeNames[(tok)->type])
 
 #define _PRINT_DEPTH_SPACES(indented, depth) \
-  do                                         \
-  {                                          \
-    if (indented)                            \
-      for (size_t i = 0; i < (depth); ++i)   \
-        printf("\033[32m:  \033[0m");        \
-  } while (0)
+  PRINT_DEPTH_SPACES(indented, depth, "\033[32m:  \033[0m")
 
 #ifndef CALL_STACK_MAX_RECURSION_DEPTH
 // TODO: Rethink max stack-size!

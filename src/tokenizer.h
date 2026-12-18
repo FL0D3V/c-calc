@@ -1,21 +1,14 @@
 #ifndef _TOKENIZER_H_
 #define _TOKENIZER_H_
 
+#include <error_message.h>
 #include <arena.h>
 #include <chelpers.h>
 #include <stringslice.h>
 
 #define T_ERROR_NAME "\033[31mTOKENIZATION-ERROR\033[0m"
-#define T_ERROR_GIVEN_TOKENIZER_INVALID() \
-    fprintf(stderr, T_ERROR_NAME ": Can't print the tokenizer because an error happend!\n")
-#define T_ERROR_NO_INPUT_GIVEN() \
-    fprintf(stderr, T_ERROR_NAME ": No input given!\n")
-#define T_ERROR_INVALID_CHARACTER(linePos, c)                   \
-    do                                                          \
-    {                                                           \
-        PRINT_LINE_POS_ERROR(stderr, linePos, T_ERROR_NAME);    \
-        fprintf(stderr, "Invalid character found: '%c'!\n", c); \
-    } while (0)
+#define T_ERROR(message) PRINT_ERROR(T_ERROR_NAME, message)
+#define T_ERROR_EX(linePos, message, arg) PRINT_LINE_ERROR_EX(T_ERROR_NAME, linePos, message, arg)
 
 #define COMMENT_LITERAL '#'
 
@@ -348,7 +341,7 @@ void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice
 
     if (!ss_valid(ss))
     {
-        T_ERROR_NO_INPUT_GIVEN();
+        T_ERROR("No input given!");
         tokenizer->isError = true;
         return;
     }
@@ -371,7 +364,7 @@ void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice
         assert(ss_in_range(ss));
 
         // Error
-        T_ERROR_INVALID_CHARACTER(ss_current_line_pos(ss), ss_get_current(ss));
+        T_ERROR_EX(ss_current_line_pos(ss), "Invalid character found: '%c'!", ss_get_current(ss));
         tokenizer->isError = true;
         break;
     }
@@ -410,7 +403,7 @@ void tokenizer_print(tokenizer_t *tokenizer)
 
     if (!tokenizer_is_valid(tokenizer))
     {
-        T_ERROR_GIVEN_TOKENIZER_INVALID();
+        T_ERROR("Can't print the tokenizer because an error happend!");
         return;
     }
 

@@ -10,6 +10,14 @@
 #include <math.h>
 #include <ctype.h>
 
+#define PRINT_DEPTH_SPACES(indented, depth, spacer) \
+  do                                                \
+  {                                                 \
+    if (indented)                                   \
+      for (size_t i = 0; i < (depth); ++i)          \
+        printf("%s", spacer);                       \
+  } while (0)
+
 // Simple number functions. These are not part of the C standard library and are implemented here for convenience.
 
 #define max(a, b) ((a) > (b) ? (a) : (b))

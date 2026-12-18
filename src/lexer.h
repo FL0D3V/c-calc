@@ -4,26 +4,8 @@
 #include "tokenizer.h"
 
 #define L_ERROR_NAME "\033[31mLEXING-ERROR\033[0m"
-#define L_ERROR_GIVEN_LEXER_INVALID() \
-  fprintf(stderr, L_ERROR_NAME ": Can't print the lexer because an error happend!\n")
-#define L_ERROR_INVALID_LITERAL(linePos, tok)                                            \
-  do                                                                                     \
-  {                                                                                      \
-    PRINT_LINE_POS_ERROR(stderr, linePos, L_ERROR_NAME);                                 \
-    fprintf(stderr, "'" SS_FMT "' is an invalid literal value!\n", SS_ARG(&tok->value)); \
-  } while (0)
-#define L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(linePos, tok)                                         \
-  do                                                                                                     \
-  {                                                                                                      \
-    PRINT_LINE_POS_ERROR(stderr, linePos, L_ERROR_NAME);                                                 \
-    fprintf(stderr, "A number can only contain 1 decimal point ('" SS_FMT "')!\n", SS_ARG(&tok->value)); \
-  } while (0)
-#define L_ERROR_COMMA_AT_END(linePos, tok)                                                             \
-  do                                                                                                   \
-  {                                                                                                    \
-    PRINT_LINE_POS_ERROR(stderr, linePos, L_ERROR_NAME);                                               \
-    fprintf(stderr, "The comma in the number was at the end! ('" SS_FMT "')!\n", SS_ARG(&tok->value)); \
-  } while (0)
+#define L_ERROR(message) PRINT_ERROR(L_ERROR_NAME, message)
+#define L_ERROR_SS(linePos, message, ss) PRINT_LINE_ERROR_SS(L_ERROR_NAME, linePos, message, ss)
 
 typedef enum
 {
@@ -1477,7 +1459,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       }
       else
       {
-        L_ERROR_INVALID_LITERAL(currentToken->pos, currentToken);
+        L_ERROR_SS(currentToken->pos, "'" SS_FMT "' is an invalid literal value!", &currentToken->value);
         lexer.isError = true;
       }
     }
@@ -1515,13 +1497,13 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       break;
       case NCR_TOO_MANY_COMMAS:
       {
-        L_ERROR_INVALID_AMOUNT_OF_COMMAS_IN_NUMBER(errPos, currentToken);
+        L_ERROR_SS(errPos, "A number can only contain 1 decimal point ('" SS_FMT "')!", &currentToken->value);
         lexer.isError = true;
       }
       break;
       case NCR_COMMA_AT_END:
       {
-        L_ERROR_COMMA_AT_END(errPos, currentToken);
+        L_ERROR_SS(errPos, "The comma in the number was at the end! ('" SS_FMT "')!", &currentToken->value);
         lexer.isError = true;
       }
       break;
@@ -1559,7 +1541,7 @@ void lexer_print(lexer_t *lexer)
 
   if (lex_is_error(lexer))
   {
-    L_ERROR_GIVEN_LEXER_INVALID();
+    L_ERROR("Can't print the lexer because an error happend!");
     return;
   }
 

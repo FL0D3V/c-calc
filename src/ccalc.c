@@ -1,13 +1,12 @@
 #define _GNU_SOURCE
 #include <versioning.h>
-#include <arena.h>
-#define ARENA_IMPLEMENTATION
 #define FLAG_IMPLEMENTATION
 #define FLAG_PUSH_DASH_DASH_BACK
 #include <flag.h>
-
 #include "config.h"
 #include "parser.h"
+#define ARENA_IMPLEMENTATION
+#include <arena.h>
 
 // Program informations
 #define COPYRIGHT_CREATOR "Florian Maier"

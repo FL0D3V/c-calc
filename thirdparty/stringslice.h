@@ -1,6 +1,7 @@
 #ifndef _STRING_SLICE_H_
 #define _STRING_SLICE_H_
 
+#include <stdio.h>
 #include <ctype.h>
 #include <stdbool.h>
 #include <string.h>
