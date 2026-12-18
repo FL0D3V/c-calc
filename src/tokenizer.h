@@ -8,6 +8,7 @@
 
 #define T_ERROR_NAME "\033[31mTOKENIZATION-ERROR\033[0m"
 #define T_ERROR(message) PRINT_ERROR(T_ERROR_NAME, message)
+#define T_ERROR_L(linePos, message) PRINT_LINE_ERROR(T_ERROR_NAME, linePos, message)
 #define T_ERROR_EX(linePos, message, arg) PRINT_LINE_ERROR_EX(T_ERROR_NAME, linePos, message, arg)
 
 #define COMMENT_LITERAL '#'
@@ -185,13 +186,31 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
     line_pos_t numberStartPos = ss_current_line_pos(ss);
     const char *startPtr = ss_get_current_ptr(ss);
+    bool decimalSeperatorFound = false;
 
     while (ss_in_range(ss))
     {
         char current = ss_get_current(ss);
 
+        // TODO: Handle multiple number types:
+        // - 0x...       = base16
+        // - 0b...       = base2
+        // - 10 or 10.52 = base10
+
         if (!isascii(current) || !isgraph(current) || (!isdigit(current) && !c_is_decimal_seperator(current)))
             break;
+
+        if (c_is_decimal_seperator(current))
+        {
+            if (decimalSeperatorFound && c_is_decimal_seperator(current))
+            {
+                tokenizer->isError = true;
+                T_ERROR_L(ss_current_line_pos(ss), "A number can only have one decimal seperator!");
+                return true;
+            }
+
+            decimalSeperatorFound = true;
+        }
 
         ss_seek(ss);
     }
@@ -348,6 +367,9 @@ void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice
 
     while (ss_in_range(ss))
     {
+        if (!tokenizer_is_valid(tokenizer))
+            break;
+
         // Filters excessive new-line's (only one new-line in a row)
         ss_seek_extra_new_lines(ss);
 

@@ -179,8 +179,8 @@ node_t *list_const_val_at(list_constant_value_t *list, size_t index)
 typedef union
 {
   bool boolean;
-  long longValue;     // Maybe "long long" or "big number"
-  double doubleValue; // Maybe "long double" or "big number"
+  long longValue;     // TODO: "long long" or "big number"
+  double doubleValue; // TODO: "long double" or "big number"
   list_constant_value_t list;
   // - Matrix -> mat_new([2, 3], [1, 2, 3, 4, 5, 6]) or mat_new(2, 3, [1, 2, 3, 4, 5, 6]) -> range & values
   // - ...
