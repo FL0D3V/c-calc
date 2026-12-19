@@ -199,7 +199,9 @@ bool cstr_to_long(const char *cstr, size_t length, long *result)
   assert(cstr);
   assert(result);
   char *endptr;
-  *result = strtol(cstr, &endptr, 10);
+  // TODO: Rethink!
+  // *result = strtol(cstr, &endptr, 10);
+  *result = strtol(cstr, &endptr, 0);
   if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
     return false;
   return true;
@@ -350,7 +352,7 @@ number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOp
   }
   else
   {
-    long number = 0.0;
+    long number = 0;
 
     if (!cstr_to_long(cstr, len, &number))
       UNREACHABLE("Error while converting a string to a non decimal number!");

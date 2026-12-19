@@ -1472,48 +1472,34 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     break;
     case IT_NUMBER:
     {
-      number_res_t numRes = cstr_to_number_ex(ss_get_current_ptr(&currentToken->value), currentToken->value.len, false);
+      switch (currentToken->numType)
+      {
+      case NPT_DEC_FLOAT:
+      {
+        double number = 0.0;
 
-      line_pos_t errPos = add_cursor_to_line_pos(currentToken->pos, numRes.cursor);
+        if (!cstr_to_double(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
+          UNREACHABLE("Error while converting a string to a decimal number!");
 
-      switch (numRes.errorCode)
-      {
-      case NCR_VALID:
-      {
-        // Number found.
-        switch (numRes.type)
-        {
-        case NRT_NOT_DECIMAL:
-          lexer_append(arena, &lexer, token_number_long(numRes.as.nonDecimalResult, currentToken));
-          break;
-        case NRT_DECIMAL:
-          lexer_append(arena, &lexer, token_number_double(numRes.as.decimalResult, currentToken));
-          break;
-        case NRT_COUNT:
-        default:
-          UNREACHABLE("Invalid number-res-type!");
-        }
+        lexer_append(arena, &lexer, token_number_double(number, currentToken));
       }
       break;
-      case NCR_TOO_MANY_COMMAS:
+      case NPT_DEC_INT:
+      case NPT_HEX:
+      case NPT_BIN:
       {
-        L_ERROR_SS(errPos, "A number can only contain 1 decimal point ('" SS_FMT "')!", &currentToken->value);
-        lexer.isError = true;
+        long number = 0;
+
+        if (!cstr_to_long(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
+          UNREACHABLE("Error while converting a string to a non decimal number!");
+
+        lexer_append(arena, &lexer, token_number_long(number, currentToken));
       }
       break;
-      case NCR_COMMA_AT_END:
-      {
-        L_ERROR_SS(errPos, "The comma in the number was at the end! ('" SS_FMT "')!", &currentToken->value);
-        lexer.isError = true;
-      }
-      break;
-      case NCR_NOT_A_NUMBER:
-        UNREACHABLE("Invalid number!");
-      case NCR_NULL_OR_EMPTY:
-        UNREACHABLE("Number-Token was NULL!");
-      case NCR_COUNT:
+      case NPT_NONE:
+      case NPT_COUNT:
       default:
-        UNREACHABLE("Invalid num-res-error-code!");
+        UNREACHABLE("Invalid number-presentation-type!");
       }
     }
     break;

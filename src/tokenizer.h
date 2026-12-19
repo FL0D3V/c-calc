@@ -24,7 +24,7 @@ typedef enum
     IT_COUNT
 } e_in_tok_type;
 
-static_assert(IT_COUNT == 5, "Amount of input token types changed");
+static_assert(IT_COUNT == 5, "Amount of input-token-types has changed!");
 
 const char *inputTokenTypeNames[IT_COUNT] = {
     [IT_NEW_LINE] = "New-Line",
@@ -34,10 +34,32 @@ const char *inputTokenTypeNames[IT_COUNT] = {
     [IT_LITERAL] = "Literal",
 };
 
+typedef enum
+{
+    NPT_NONE,
+    NPT_DEC_INT,
+    NPT_DEC_FLOAT,
+    NPT_HEX,
+    NPT_BIN,
+
+    NPT_COUNT,
+} e_number_presentation_type;
+
+static_assert(NPT_COUNT == 5, "Amount of number-presentation-types has changed!");
+
+const char *numberPresentationTypeNames[NPT_COUNT] = {
+    [NPT_NONE] = "NONE",
+    [NPT_DEC_INT] = "DECIMAL-INT",
+    [NPT_DEC_FLOAT] = "DECIMAL-FLOAT",
+    [NPT_HEX] = "HEXADECIMAL",
+    [NPT_BIN] = "BINARY",
+};
+
 typedef struct
 {
     e_in_tok_type type;
     string_slice_t value;
+    e_number_presentation_type numType;
     line_pos_t pos;
 } input_token_t;
 
@@ -79,7 +101,84 @@ input_token_t *tokenizer_at(tokenizer_t *tokenizer, size_t index)
     return &tokenizer->items[index];
 }
 
-void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value, size_t length, line_pos_t pos, e_in_tok_type type)
+void tokenizer_append_new_line(arena_t *arena, tokenizer_t *tokenizer, line_pos_t pos, const char *startPtr)
+{
+    ASSERT_NULL(arena);
+    ASSERT_NULL(tokenizer);
+    ASSERT_NULL(startPtr);
+
+    // TODO: Maybe change to string_view_t for a smaller type.
+    string_slice_t ss = {0};
+    ss_init_ex(&ss, startPtr, 1, NULL);
+
+    input_token_t token = {
+        .type = IT_NEW_LINE,
+        .pos = pos,
+        .value = ss,
+    };
+
+    arena_da_append(arena, tokenizer, token);
+}
+
+void tokenizer_append_comment(arena_t *arena, tokenizer_t *tokenizer, line_pos_t pos, const char *startPtr, size_t length)
+{
+    ASSERT_NULL(arena);
+    ASSERT_NULL(tokenizer);
+    ASSERT_NULL(startPtr);
+
+    // TODO: Maybe change to string_view_t for a smaller type.
+    string_slice_t ss = {0};
+    ss_init_ex(&ss, startPtr, length, NULL);
+
+    input_token_t token = {
+        .type = IT_COMMENT,
+        .pos = pos,
+        .value = ss,
+    };
+
+    arena_da_append(arena, tokenizer, token);
+}
+
+void tokenizer_append_number(arena_t *arena, tokenizer_t *tokenizer, line_pos_t pos, const char *startPtr, size_t length, e_number_presentation_type type)
+{
+    ASSERT_NULL(arena);
+    ASSERT_NULL(tokenizer);
+    ASSERT_NULL(startPtr);
+
+    // TODO: Maybe change to string_view_t for a smaller type.
+    string_slice_t ss = {0};
+    ss_init_ex(&ss, startPtr, length, NULL);
+
+    input_token_t token = {
+        .type = IT_NUMBER,
+        .pos = pos,
+        .value = ss,
+        .numType = type,
+    };
+
+    arena_da_append(arena, tokenizer, token);
+}
+
+void tokenizer_append_identifier(arena_t *arena, tokenizer_t *tokenizer, line_pos_t pos, const char *startPtr, size_t length)
+{
+    ASSERT_NULL(arena);
+    ASSERT_NULL(tokenizer);
+    ASSERT_NULL(startPtr);
+
+    // TODO: Maybe change to string_view_t for a smaller type.
+    string_slice_t ss = {0};
+    ss_init_ex(&ss, startPtr, length, NULL);
+
+    input_token_t token = {
+        .type = IT_ID,
+        .pos = pos,
+        .value = ss,
+    };
+
+    arena_da_append(arena, tokenizer, token);
+}
+
+void tokenizer_append_literal(arena_t *arena, tokenizer_t *tokenizer, line_pos_t pos, const char *value, size_t length)
 {
     ASSERT_NULL(arena);
     ASSERT_NULL(tokenizer);
@@ -89,7 +188,7 @@ void tokenizer_append(arena_t *arena, tokenizer_t *tokenizer, const char *value,
     ss_init_ex(&ss, value, length, NULL);
 
     input_token_t token = {
-        .type = type,
+        .type = IT_LITERAL,
         .pos = pos,
         .value = ss,
     };
@@ -119,7 +218,7 @@ bool next_new_line(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
     if (isNL)
     {
-        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_line_pos(ss), IT_NEW_LINE);
+        tokenizer_append_new_line(arena, tokenizer, ss_current_line_pos(ss), ss_get_current_ptr(ss));
         ss_seek(ss);
     }
 
@@ -140,7 +239,7 @@ bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     if (ss_current_not(ss, COMMENT_LITERAL))
         return false;
 
-    line_pos_t commendStartPos = ss_current_line_pos(ss);
+    line_pos_t commentStartPos = ss_current_line_pos(ss);
 
     ss_seek(ss);
 
@@ -169,7 +268,7 @@ bool next_comment(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     size_t endPos = ss_peek_back_to_first_non_space_char(ss);
     length = endPos - startCursor + 1;
 
-    tokenizer_append(arena, tokenizer, startPtr, length, commendStartPos, IT_COMMENT);
+    tokenizer_append_comment(arena, tokenizer, commentStartPos, startPtr, length);
 
     return true;
 }
@@ -184,51 +283,130 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     if (!tokenizer_is_valid(tokenizer))
         return false;
 
+    char current = ss_get_current(ss);
+
+    if (!isascii(current) || !isgraph(current))
+        return false;
+
     line_pos_t numberStartPos = ss_current_line_pos(ss);
+    size_t startCursor = ss_current_cursor(ss);
     const char *startPtr = ss_get_current_ptr(ss);
-    bool decimalSeperatorFound = false;
 
-    while (ss_in_range(ss))
+    e_number_presentation_type numType = NPT_NONE;
+
+    if (ss_can_peek(ss))
     {
-        char current = ss_get_current(ss);
-
-        // TODO: Handle multiple number types:
-        // - 0x...       = base16
-        // - 0b...       = base2
-        // - 10 or 10.52 = base10
-
-        if (!isascii(current) || !isgraph(current) || (!isdigit(current) && !c_is_decimal_seperator(current)))
-            break;
-
-        if (c_is_decimal_seperator(current))
+        if (strncmp(startPtr, "0x", 2) == 0)
         {
-            if (decimalSeperatorFound && c_is_decimal_seperator(current))
+            // 0x0-9a-fA-F
+            ss_seek(ss);
+            ss_seek(ss);
+            if (ss_can_peek(ss))
             {
-                tokenizer->isError = true;
-                T_ERROR_L(ss_current_line_pos(ss), "A number can only have one decimal seperator!");
-                return true;
+                while (ss_in_range(ss))
+                {
+                    current = ss_get_current(ss);
+                    if ((current >= '0' && current <= '9') ||
+                        (current >= 'a' && current <= 'f') ||
+                        (current >= 'A' && current <= 'F'))
+                    {
+                        ss_seek(ss);
+                        continue;
+                    }
+                    break;
+                }
+                if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
+                {
+                    tokenizer->isError = true;
+                    T_ERROR_EX(ss_current_line_pos(ss), "'%c' is not a valid hexadecimal character!", current);
+                    return true;
+                }
+                numType = NPT_HEX;
             }
-
-            decimalSeperatorFound = true;
+            else
+            {
+                ss_revert_seek(ss);
+                ss_revert_seek(ss);
+            }
         }
-
-        ss_seek(ss);
+        else if (strncmp(startPtr, "0b", 2) == 0)
+        {
+            // 0b0-1
+            ss_seek(ss);
+            ss_seek(ss);
+            if (ss_can_peek(ss))
+            {
+                while (ss_in_range(ss))
+                {
+                    current = ss_get_current(ss);
+                    if (current == '0' || current == '1')
+                    {
+                        ss_seek(ss);
+                        continue;
+                    }
+                    break;
+                }
+                if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
+                {
+                    tokenizer->isError = true;
+                    T_ERROR_EX(ss_current_line_pos(ss), "'%c' is not a valid binary character!", current);
+                    return true;
+                }
+                numType = NPT_BIN;
+            }
+            else
+            {
+                ss_revert_seek(ss);
+                ss_revert_seek(ss);
+            }
+        }
     }
 
-    size_t length = ss_current_cursor(ss) - numberStartPos.cursor;
+    current = ss_get_current(ss);
+
+    if (numType == NPT_NONE)
+    {
+        bool decimalSeperatorFound = false;
+        while (ss_in_range(ss))
+        {
+            current = ss_get_current(ss);
+            if (!isascii(current) || !isgraph(current) || (!isdigit(current) && !c_is_decimal_seperator(current)))
+                break;
+            // TODO: Maybe this will throw the error because if there are only 2 dots it will fail. Should check if there is a number after or enforce that a digit must be in front of the first dot.
+            if (c_is_decimal_seperator(current))
+            {
+                if (decimalSeperatorFound && c_is_decimal_seperator(current))
+                {
+                    tokenizer->isError = true;
+                    T_ERROR_L(ss_current_line_pos(ss), "A number can only have one decimal seperator!");
+                    return true;
+                }
+                decimalSeperatorFound = true;
+            }
+            ss_seek(ss);
+        }
+        if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
+        {
+            tokenizer->isError = true;
+            T_ERROR_EX(ss_current_line_pos(ss), "'%c' is not a valid decimal character!", current);
+            return true;
+        }
+        numType = decimalSeperatorFound ? NPT_DEC_FLOAT : NPT_DEC_INT;
+    }
+
+    size_t length = ss_current_cursor(ss) - startCursor;
 
     if (length == 0)
         return false;
 
-    // Only a decimal char found. Will get ignored and handled by literal checking.
+    // Only a decimal seperator char found. Will get ignored and handled by literal checking.
     if (length == 1 && c_is_decimal_seperator(*startPtr))
     {
         ss_revert_seek(ss);
         return false;
     }
 
-    tokenizer_append(arena, tokenizer, startPtr, length, numberStartPos, IT_NUMBER);
-
+    tokenizer_append_number(arena, tokenizer, numberStartPos, startPtr, length, numType);
     return true;
 }
 
@@ -244,7 +422,7 @@ bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
         return false;
 
     line_pos_t idStartPos = ss_current_line_pos(ss);
-    const char *currentPtr = ss_get_current_ptr(ss);
+    const char *startPtr = ss_get_current_ptr(ss);
     bool seeked = false;
 
     while (ss_in_range(ss))
@@ -266,11 +444,11 @@ bool next_identifier(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     }
 
     size_t length = ss_current_cursor(ss) - idStartPos.cursor;
+
     if (length == 0)
         return false;
 
-    tokenizer_append(arena, tokenizer, currentPtr, length, idStartPos, IT_ID);
-
+    tokenizer_append_identifier(arena, tokenizer, idStartPos, startPtr, length);
     return true;
 }
 
@@ -285,67 +463,48 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
     if (!tokenizer_is_valid(tokenizer))
         return false;
 
+    line_pos_t litStartPos = ss_current_line_pos(ss);
+    const char *startPtr = ss_get_current_ptr(ss);
     char current = ss_get_current(ss);
 
     if (c_is_literal(current))
     {
+        size_t lenFound = 1;
+
         if (ss_can_peek(ss))
         {
             char next = ss_peek(ss);
-
-            if (c_is_literal(next))
+            switch (current)
             {
-                switch (current)
-                {
-                case '=':
-                case '!':
-                case '<':
-                case '>':
-                    if ((next == '=') ||
-                        (current == '<' && next == '<') ||
-                        (current == '>' && next == '>'))
-                    {
-                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
-                        ss_seek(ss);
-                        ss_seek(ss);
-                        return true;
-                    }
-                    break;
-                case '|':
-                    if (next == '|')
-                    {
-                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
-                        ss_seek(ss);
-                        ss_seek(ss);
-                        return true;
-                    }
-                    break;
-                case '&':
-                    if (next == '&')
-                    {
-                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
-                        ss_seek(ss);
-                        ss_seek(ss);
-                        return true;
-                    }
-                    break;
-                case '^': // TODO: Rethink! Used for xor
-                    if (next == '^')
-                    {
-                        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 2, ss_current_line_pos(ss), IT_LITERAL);
-                        ss_seek(ss);
-                        ss_seek(ss);
-                        return true;
-                    }
-                    break;
-                default:
-                    break;
-                }
+            case '=':
+            case '!':
+            case '<':
+            case '>':
+                if ((next == '=') ||
+                    (current == '<' && next == '<') ||
+                    (current == '>' && next == '>'))
+                    lenFound = 2;
+                break;
+            case '|':
+                if (next == '|')
+                    lenFound = 2;
+                break;
+            case '&':
+                if (next == '&')
+                    lenFound = 2;
+                break;
+            case '^': // TODO: Rethink! Used for xor
+                if (next == '^')
+                    lenFound = 2;
+                break;
+            default:
+                break;
             }
         }
 
-        tokenizer_append(arena, tokenizer, ss_get_current_ptr(ss), 1, ss_current_line_pos(ss), IT_LITERAL);
-        ss_seek(ss);
+        tokenizer_append_literal(arena, tokenizer, litStartPos, startPtr, lenFound);
+        for (size_t i = 0; i < lenFound; ++i)
+            ss_seek(ss);
         return true;
     }
 
@@ -386,7 +545,7 @@ void tokenizer_execute_base(arena_t *arena, tokenizer_t *tokenizer, string_slice
         assert(ss_in_range(ss));
 
         // Error
-        T_ERROR_EX(ss_current_line_pos(ss), "Invalid character found: '%c'!", ss_get_current(ss));
+        T_ERROR_EX(ss_current_line_pos(ss), "Invalid character found: '%c'", ss_get_current(ss));
         tokenizer->isError = true;
         break;
     }
@@ -448,8 +607,13 @@ void tokenizer_print(tokenizer_t *tokenizer)
             printf("%s", inputTokenTypeNames[currTok->type]);
         }
         break;
-        case IT_COMMENT:
         case IT_NUMBER:
+        {
+            assert(currTok->numType < NPT_COUNT);
+            printf("%s('" SS_FMT "', %s), len=%zu", inputTokenTypeNames[currTok->type], SS_ARG(&currTok->value), numberPresentationTypeNames[currTok->numType], currTok->value.len);
+        }
+        break;
+        case IT_COMMENT:
         case IT_ID:
         case IT_LITERAL:
         {
