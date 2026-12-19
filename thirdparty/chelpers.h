@@ -10,6 +10,28 @@
 #include <math.h>
 #include <ctype.h>
 
+// Errors
+
+#define _UNREACHABLE "UNREACHABLE"
+#define UNREACHABLE_MSG(message)        \
+  fprintf(stderr, "%s:%d: "_UNREACHABLE \
+                  ": %s\n",             \
+          __FILE__, __LINE__, message)
+#define UNREACHABLE(message)  \
+  do                          \
+  {                           \
+    UNREACHABLE_MSG(message); \
+    abort();                  \
+  } while (0)
+#define UNREACHABLE_DEFER(message) \
+  do                               \
+  {                                \
+    UNREACHABLE_MSG(message);      \
+    goto defer;                    \
+  } while (0)
+#define ASSERT_NULL(value) assert((value) && #value)
+#define return_defer() goto defer
+
 #define PRINT_DEPTH_SPACES(indented, depth, spacer) \
   do                                                \
   {                                                 \
@@ -18,31 +40,33 @@
         printf("%s", spacer);                       \
   } while (0)
 
+// Bool functions
+
+#define bool_cstr(flag) (flag) ? "true" : "false"
+
+// Char functions
+
+#define DECIMAL_SEPERATOR_CHARACTER '.'
+
+bool c_is_decimal_seperator(char c)
+{
+  return c == DECIMAL_SEPERATOR_CHARACTER;
+}
+
+bool c_is_number(char c)
+{
+  return isdigit(c) || c_is_decimal_seperator(c);
+}
+
+bool c_is_literal(char c)
+{
+  return isascii(c) && isgraph(c) && ispunct(c) && !isalpha(c) && !isdigit(c);
+}
+
 // Simple number functions. These are not part of the C standard library and are implemented here for convenience.
 
 #define max(a, b) ((a) > (b) ? (a) : (b))
 #define min(a, b) ((a) < (b) ? (a) : (b))
-
-double round_double(double value, int decimal_places)
-{
-  // Calculate the factor to multiply and divide by to round to the desired decimal places
-  double factor = pow(10.0, decimal_places);
-
-  // Round the value to the specified number of decimal places
-  return round(value * factor) / factor;
-}
-
-// TODO: Maybe implement these functions for all boolean checks!
-// Compares two doubles up to a specific number of decimal places.
-// Returns true if they match up to the given precision.
-bool compare_doubles(double a, double b, int decimal_places)
-{
-  // Calculate epsilon (e.g., 2 decimal places -> 0.01, 3 -> 0.001)
-  double epsilon = pow(10, -decimal_places);
-
-  // fabs() gets the absolute difference between the two numbers
-  return fabs(a - b) < epsilon;
-}
 
 // Array functions
 
@@ -92,54 +116,6 @@ size_t max_cstr_len_from_arr_offset(void *array, size_t count, size_t typeSize, 
   return maxWidth;
 }
 
-// Errors
-
-#define _UNREACHABLE "UNREACHABLE"
-#define UNREACHABLE_MSG(message)        \
-  fprintf(stderr, "%s:%d: "_UNREACHABLE \
-                  ": %s\n",             \
-          __FILE__, __LINE__, message)
-#define UNREACHABLE(message)  \
-  do                          \
-  {                           \
-    UNREACHABLE_MSG(message); \
-    abort();                  \
-  } while (0)
-#define UNREACHABLE_DEFER(message) \
-  do                               \
-  {                                \
-    UNREACHABLE_MSG(message);      \
-    goto defer;                    \
-  } while (0)
-#define ASSERT_NULL(value) assert((value) && #value)
-#define return_defer() goto defer
-
-// Bool functions
-
-#define bool_cstr(flag) (flag) ? "true" : "false"
-
-// Char functions
-
-#define LONG_PRINT_FORMAT "%ld"
-// TODO: Rethink!
-#define DOUBLE_PRINT_FORMAT "%.05lf"
-#define DECIMAL_SEPERATOR_CHARACTER '.'
-
-bool c_is_decimal_seperator(char c)
-{
-  return c == DECIMAL_SEPERATOR_CHARACTER;
-}
-
-bool c_is_number(char c)
-{
-  return isdigit(c) || c_is_decimal_seperator(c);
-}
-
-bool c_is_literal(char c)
-{
-  return isascii(c) && isgraph(c) && ispunct(c) && !isalpha(c) && !isdigit(c);
-}
-
 // String functions
 
 void cstr_chop_till_last_delim(char **cstr, char delimiter)
@@ -183,25 +159,51 @@ bool is_not_only_bit_set(int flags, int bit)
 
 // Number functions
 
-bool cstr_to_double(const char *cstr, size_t length, double *result)
+// TODO: Rethink!
+// typedef signed long long int64_t;
+typedef int64_t int64_t;
+typedef long double double64_t;
+
+double64_t round_floating_point_num(double64_t value, int decimal_places)
+{
+  // Calculate the factor to multiply and divide by to round to the desired decimal places
+  double64_t factor = powl(10.0, decimal_places);
+
+  // Round the value to the specified number of decimal places
+  return roundl(value * factor) / factor;
+}
+
+// TODO: Maybe implement these functions for all boolean checks!
+// Compares two doubles up to a specific number of decimal places.
+// Returns true if they match up to the given precision.
+bool compare_floating_point_num(double64_t a, double64_t b, int decimal_places)
+{
+  // Calculate epsilon (e.g., 2 decimal places -> 0.01, 3 -> 0.001)
+  double64_t epsilon = powl(10, -decimal_places);
+
+  // fabs() gets the absolute difference between the two numbers
+  return fabsl(a - b) < epsilon;
+}
+
+bool cstr_to_floating_point_num(const char *cstr, size_t length, double64_t *result)
 {
   assert(cstr);
   assert(result);
   char *endptr;
-  *result = strtod(cstr, &endptr);
+  *result = strtold(cstr, &endptr);
   if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
     return false;
   return true;
 }
 
-bool cstr_to_long(const char *cstr, size_t length, long *result)
+bool cstr_to_integer_num(const char *cstr, size_t length, int64_t *result)
 {
   assert(cstr);
   assert(result);
   char *endptr;
   // TODO: Rethink!
   // *result = strtol(cstr, &endptr, 10);
-  *result = strtol(cstr, &endptr, 0);
+  *result = strtoll(cstr, &endptr, 0);
   if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
     return false;
   return true;
@@ -239,8 +241,8 @@ static_assert(NRT_COUNT == 2, "Amount of number-res-types have changed!");
 // TODO: Maybe change to big number!
 typedef union
 {
-  long nonDecimalResult;
-  double decimalResult;
+  int64_t nonDecimalResult;
+  double64_t decimalResult;
 } u_number_res_as;
 
 typedef struct
@@ -251,7 +253,7 @@ typedef struct
   e_num_res_error_codes errorCode;
 } number_res_t;
 
-number_res_t num_res_success_non_decimal(size_t cur, long value)
+number_res_t num_res_success_integer_num(size_t cur, int64_t value)
 {
   return (number_res_t){
       .errorCode = NCR_VALID,
@@ -261,7 +263,7 @@ number_res_t num_res_success_non_decimal(size_t cur, long value)
   };
 }
 
-number_res_t num_res_success_decimal(size_t cur, double value)
+number_res_t num_res_success_floating_point_num(size_t cur, double64_t value)
 {
   return (number_res_t){
       .errorCode = NCR_VALID,
@@ -340,27 +342,27 @@ number_res_t cstr_to_number_ex(const char *cstr, size_t len, bool handlePrefixOp
 
   if (decimalSeperatorFound)
   {
-    double number = 0.0;
+    double64_t number = 0.0;
 
-    if (!cstr_to_double(cstr, len, &number))
+    if (!cstr_to_floating_point_num(cstr, len, &number))
       UNREACHABLE("Error while converting a string to a decimal number!");
 
     if (handlePrefixOperator && prefixMinusFound)
       number = 0 - number;
 
-    return num_res_success_decimal(len, number);
+    return num_res_success_floating_point_num(len, number);
   }
   else
   {
-    long number = 0;
+    int64_t number = 0;
 
-    if (!cstr_to_long(cstr, len, &number))
+    if (!cstr_to_integer_num(cstr, len, &number))
       UNREACHABLE("Error while converting a string to a non decimal number!");
 
     if (handlePrefixOperator && prefixMinusFound)
       number = 0 - number;
 
-    return num_res_success_non_decimal(len, number);
+    return num_res_success_integer_num(len, number);
   }
 }
 

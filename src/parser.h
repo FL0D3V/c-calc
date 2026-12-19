@@ -129,8 +129,8 @@ typedef struct
 typedef enum
 {
   CVT_BOOLEAN,
-  CVT_LONG,
-  CVT_DOUBLE,
+  CVT_INTEGER,
+  CVT_FLOAT,
   CVT_LIST,
   // CVT_MATRIX
   // ...
@@ -142,8 +142,8 @@ static_assert(CVT_COUNT == 4, "Invalid amount of constant-value-types!");
 
 const char *constantValueTypeNames[CVT_COUNT] = {
     [CVT_BOOLEAN] = "Boolean",
-    [CVT_LONG] = "Long",
-    [CVT_DOUBLE] = "Double",
+    [CVT_INTEGER] = "Integer",
+    [CVT_FLOAT] = "Float",
     [CVT_LIST] = "List",
 };
 
@@ -179,8 +179,8 @@ node_t *list_const_val_at(list_constant_value_t *list, size_t index)
 typedef union
 {
   bool boolean;
-  long longValue;     // TODO: "long long" or "big number"
-  double doubleValue; // TODO: "long double" or "big number"
+  int64_t integerValue;  // TODO: Maybe implement big-number
+  double64_t floatValue; // TODO: Maybe implement big-number
   list_constant_value_t list;
   // - Matrix -> mat_new([2, 3], [1, 2, 3, 4, 5, 6]) or mat_new(2, 3, [1, 2, 3, 4, 5, 6]) -> range & values
   // - ...
@@ -231,20 +231,20 @@ constant_value_t constant_value_boolean(bool value)
   return constant;
 }
 
-constant_value_t constant_value_long(long value)
+constant_value_t constant_value_integer(int64_t value)
 {
   constant_value_t constant = {
-      .type = CVT_LONG,
-      .as.longValue = value,
+      .type = CVT_INTEGER,
+      .as.integerValue = value,
   };
   return constant;
 }
 
-constant_value_t constant_value_double(double value)
+constant_value_t constant_value_float(double64_t value)
 {
   constant_value_t constant = {
-      .type = CVT_DOUBLE,
-      .as.doubleValue = value,
+      .type = CVT_FLOAT,
+      .as.floatValue = value,
   };
   return constant;
 }
@@ -274,13 +274,13 @@ node_const_t node_constant_boolean(bool value)
 
 node_const_t node_constant_long(long value)
 {
-  constant_value_t constant = constant_value_long(value);
+  constant_value_t constant = constant_value_integer(value);
   return base_node_constant(constant);
 }
 
-node_const_t node_constant_double(double value)
+node_const_t node_constant_double(double64_t value)
 {
-  constant_value_t constant = constant_value_double(value);
+  constant_value_t constant = constant_value_float(value);
   return base_node_constant(constant);
 }
 
@@ -1288,7 +1288,7 @@ ast_eval_res_t ast_eval_res_success(constant_value_t val)
 ast_eval_res_t ast_eval_res_error()
 {
   return (ast_eval_res_t){
-      .value = constant_value_long(0),
+      .value = constant_value_integer(0),
       .isError = true,
   };
 }
@@ -1331,7 +1331,7 @@ ast_eval_res_t ast_eval(arena_t *arena, node_variable_store_t *vs, node_t *expr)
 typedef struct
 {
   const char *input;
-  double expectedResult;
+  double64_t expectedResult;
   bool shouldFail;
   node_t *expressionTree;
 } node_test_t;
@@ -1685,11 +1685,11 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   {
     switch (token->as.number.type)
     {
-    case NVT_LONG:
-      constant = node_constant_long(token->as.number.as.longNumber);
+    case NVT_INTEGER:
+      constant = node_constant_long(token->as.number.as.integerNumber);
       break;
-    case NVT_DOUBLE:
-      constant = node_constant_double(token->as.number.as.doubleNumber);
+    case NVT_FLOAT:
+      constant = node_constant_double(token->as.number.as.floatNumber);
       break;
     case NVT_COUNT:
     default:
@@ -2347,7 +2347,7 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
   assert(node->type == NT_CONSTANT);
 
   if (*isError)
-    return constant_value_long(0);
+    return constant_value_integer(0);
 
   node_const_t *constant = &node->as.constant;
 
@@ -2360,8 +2360,8 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
     switch (constValue.type)
     {
     case CVT_BOOLEAN:
-    case CVT_LONG:
-    case CVT_DOUBLE:
+    case CVT_INTEGER:
+    case CVT_FLOAT:
       return constValue;
     case CVT_LIST:
     {
@@ -2376,16 +2376,16 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
         if (!evaluatedNode)
         {
           *isError = true;
-          return constant_value_long(0);
+          return constant_value_integer(0);
         }
         assert(evaluatedNode->type == NT_CONSTANT && evaluatedNode->as.constant.type == CN_VALUE);
         constant_value_t *evalConst = &evaluatedNode->as.constant.as.value;
         // Only numbers are allowed in lists.
-        if (evalConst->type != CVT_LONG && evalConst->type != CVT_DOUBLE)
+        if (evalConst->type != CVT_INTEGER && evalConst->type != CVT_FLOAT)
         {
           *isError = true;
           E_ERROR(evaluatedNode->pos, "Only numbers are allowed inside lists!");
-          return constant_value_long(0);
+          return constant_value_integer(0);
         }
         list_const_val_append(arena, &evaluatedList, evaluatedNode);
       }
@@ -2402,7 +2402,7 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
     if (mc == MC_INVALID)
       UNREACHABLE("Invalid math-constant-type!");
 
-    return constant_value_double(mathConstantTypeValues[mc]);
+    return constant_value_float(mathConstantTypeValues[mc]);
   }
   case CN_VARIABLE:
   {
@@ -2431,14 +2431,14 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
     {
       *isError = true;
       E_ERROR_SS(node->pos, "Variable '" SS_FMT "' not found!", varName);
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
 
     if (!isFuncArg && !vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, varName))
     {
       *isError = true;
       E_ERROR_SS(node->pos, "Recursion in value '" SS_FMT "' detected!", varName);
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
 
     node_t *varExpression = try_get_node_variable_expression(variable);
@@ -2451,12 +2451,12 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
     if (!resNode)
     {
       *isError = true;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
 
     constant_value_t result = node_constant_to_value(arena, vs, resNode, callStack, isError);
     if (*isError)
-      return constant_value_long(0);
+      return constant_value_integer(0);
 
     return result;
   }
@@ -2473,8 +2473,7 @@ typedef enum
   CVDC_LIST_NOT_CONVERTIBLE,
 } e_constant_value_to_double_err_type;
 
-// TODO: Maybe improve error-messages with additional data like names!
-void handle_constant_value_to_double_error_codes(line_pos_t pos, e_constant_value_to_double_err_type error)
+void handle_constant_value_to_floating_point_num_error_codes(line_pos_t pos, e_constant_value_to_double_err_type error)
 {
   switch (error)
   {
@@ -2492,7 +2491,7 @@ void handle_constant_value_to_double_error_codes(line_pos_t pos, e_constant_valu
   }
 }
 
-double constant_value_to_double(constant_value_t constant, e_constant_value_to_double_err_type *error)
+double64_t constant_value_to_floating_point_num(constant_value_t constant, e_constant_value_to_double_err_type *error)
 {
   ASSERT_NULL(error);
   *error = CVDC_OK;
@@ -2503,10 +2502,10 @@ double constant_value_to_double(constant_value_t constant, e_constant_value_to_d
     *error = CVDC_BOOLEAN_NOT_CONVERTIBLE;
     return 0.0;
   }
-  case CVT_LONG:
-    return (double)constant.as.longValue;
-  case CVT_DOUBLE:
-    return constant.as.doubleValue;
+  case CVT_INTEGER:
+    return (double64_t)constant.as.integerValue;
+  case CVT_FLOAT:
+    return constant.as.floatValue;
   case CVT_LIST:
   {
     *error = CVDC_LIST_NOT_CONVERTIBLE;
@@ -2560,43 +2559,43 @@ constant_value_t constant_value_list_operator(constant_value_t left, constant_va
   ASSERT_NULL(operatorFunc);
   ASSERT_NULL(error);
   if (*error != COE_OK)
-    return constant_value_long(0);
+    return constant_value_integer(0);
   if (left.type != CVT_LIST)
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   if (right.type != CVT_LIST)
   {
     *error = COE_INVALID_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   if (left.as.list.count != right.as.list.count)
   {
     *error = COE_LISTS_NOT_EQUAL_LENGTH;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   for (size_t i = 0; i < left.as.list.count; ++i)
   {
     node_t *lCurrNode = list_const_val_at(&left.as.list, i);
     assert(lCurrNode->type == NT_CONSTANT && lCurrNode->as.constant.type == CN_VALUE);
     constant_value_t leftConst = lCurrNode->as.constant.as.value;
-    if (leftConst.type != CVT_DOUBLE && leftConst.type != CVT_LONG)
+    if (leftConst.type != CVT_FLOAT && leftConst.type != CVT_INTEGER)
     {
       *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
     node_t *rCurrNode = list_const_val_at(&right.as.list, i);
     assert(rCurrNode->type == NT_CONSTANT && rCurrNode->as.constant.type == CN_VALUE);
     constant_value_t rightConst = rCurrNode->as.constant.as.value;
-    if (rightConst.type != CVT_DOUBLE && rightConst.type != CVT_LONG)
+    if (rightConst.type != CVT_FLOAT && rightConst.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
     constant_value_t resultConst = operatorFunc(leftConst, rightConst, error);
     if (*error != COE_OK)
-      return constant_value_long(0);
+      return constant_value_integer(0);
     lCurrNode->as.constant.as.value = resultConst;
   }
   return left;
@@ -2611,26 +2610,26 @@ constant_value_t constant_value_add(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+  case CVT_INTEGER:
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_double((double)left.as.longValue + right.as.doubleValue);
-    return constant_value_long(left.as.longValue + right.as.longValue);
-  case CVT_DOUBLE:
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type == CVT_FLOAT)
+      return constant_value_float((double64_t)left.as.integerValue + right.as.floatValue);
+    return constant_value_integer(left.as.integerValue + right.as.integerValue);
+  case CVT_FLOAT:
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_double(left.as.doubleValue + (double)right.as.longValue);
-    return constant_value_double(left.as.doubleValue + right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_float(left.as.floatValue + (double64_t)right.as.integerValue);
+    return constant_value_float(left.as.floatValue + right.as.floatValue);
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_add, error);
   case CVT_COUNT:
@@ -2648,26 +2647,26 @@ constant_value_t constant_value_sub(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+  case CVT_INTEGER:
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_double((double)left.as.longValue - right.as.doubleValue);
-    return constant_value_long(left.as.longValue - right.as.longValue);
-  case CVT_DOUBLE:
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type == CVT_FLOAT)
+      return constant_value_float((double64_t)left.as.integerValue - right.as.floatValue);
+    return constant_value_integer(left.as.integerValue - right.as.integerValue);
+  case CVT_FLOAT:
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_double(left.as.doubleValue - (double)right.as.longValue);
-    return constant_value_double(left.as.doubleValue - right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_float(left.as.floatValue - (double64_t)right.as.integerValue);
+    return constant_value_float(left.as.floatValue - right.as.floatValue);
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_sub, error);
   case CVT_COUNT:
@@ -2685,26 +2684,26 @@ constant_value_t constant_value_mul(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+  case CVT_INTEGER:
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_double((double)left.as.longValue * right.as.doubleValue);
-    return constant_value_long(left.as.longValue * right.as.longValue);
-  case CVT_DOUBLE:
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type == CVT_FLOAT)
+      return constant_value_float((double64_t)left.as.integerValue * right.as.floatValue);
+    return constant_value_integer(left.as.integerValue * right.as.integerValue);
+  case CVT_FLOAT:
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_double(left.as.doubleValue * (double)right.as.longValue);
-    return constant_value_double(left.as.doubleValue * right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_float(left.as.floatValue * (double64_t)right.as.integerValue);
+    return constant_value_float(left.as.floatValue * right.as.floatValue);
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_mul, error);
   case CVT_COUNT:
@@ -2722,50 +2721,50 @@ constant_value_t constant_value_div(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+  case CVT_INTEGER:
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
+    if (right.type == CVT_FLOAT)
     {
-      if (right.as.doubleValue == 0)
+      if (right.as.floatValue == 0)
       {
         *error = COE_DIV_BY_ZERO;
-        return constant_value_long(0);
+        return constant_value_integer(0);
       }
-      return constant_value_double((double)left.as.longValue / right.as.doubleValue);
+      return constant_value_float((double64_t)left.as.integerValue / right.as.floatValue);
     }
-    if (right.as.longValue == 0)
+    if (right.as.integerValue == 0)
     {
       *error = COE_DIV_BY_ZERO;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_double((double)left.as.longValue / (double)right.as.longValue);
-  case CVT_DOUBLE:
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    return constant_value_float((double64_t)left.as.integerValue / (double64_t)right.as.integerValue);
+  case CVT_FLOAT:
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
+    if (right.type == CVT_INTEGER)
     {
-      if (right.as.longValue == 0)
+      if (right.as.integerValue == 0)
       {
         *error = COE_DIV_BY_ZERO;
-        return constant_value_long(0);
+        return constant_value_integer(0);
       }
-      return constant_value_double(left.as.doubleValue / (double)right.as.longValue);
+      return constant_value_float(left.as.floatValue / (double64_t)right.as.integerValue);
     }
-    if (right.as.doubleValue == 0)
+    if (right.as.floatValue == 0)
     {
       *error = COE_DIV_BY_ZERO;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_double(left.as.doubleValue / right.as.doubleValue);
+    return constant_value_float(left.as.floatValue / right.as.floatValue);
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_div, error);
   case CVT_COUNT:
@@ -2781,23 +2780,23 @@ constant_value_t constant_value_mod(constant_value_t left, constant_value_t righ
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
-    if (right.type != CVT_LONG)
+  case CVT_INTEGER:
+    if (right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.as.longValue == 0)
+    if (right.as.integerValue == 0)
     {
       *error = COE_DIV_BY_ZERO;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_double(left.as.longValue % right.as.longValue);
+    return constant_value_float(left.as.integerValue % right.as.integerValue);
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_mod, error);
   case CVT_COUNT:
@@ -2815,26 +2814,26 @@ constant_value_t constant_value_pow(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+  case CVT_INTEGER:
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_double(pow((double)left.as.longValue, right.as.doubleValue));
-    return constant_value_double(pow((double)left.as.longValue, (double)right.as.longValue));
-  case CVT_DOUBLE:
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type == CVT_FLOAT)
+      return constant_value_float(powl((double64_t)left.as.integerValue, right.as.floatValue));
+    return constant_value_float(powl((double64_t)left.as.integerValue, (double64_t)right.as.integerValue));
+  case CVT_FLOAT:
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_double(pow(left.as.doubleValue, (double)right.as.longValue));
-    return constant_value_double(pow(left.as.doubleValue, right.as.doubleValue));
+    if (right.type == CVT_INTEGER)
+      return constant_value_float(powl(left.as.floatValue, (double64_t)right.as.integerValue));
+    return constant_value_float(powl(left.as.floatValue, right.as.floatValue));
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_pow, error);
   case CVT_COUNT:
@@ -2852,46 +2851,46 @@ constant_value_t constant_value_min(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
+    if (right.type == CVT_FLOAT)
     {
-      if ((double)left.as.longValue < right.as.doubleValue)
+      if ((double64_t)left.as.integerValue < right.as.floatValue)
         return left;
       return right;
     }
-    if (left.as.longValue < right.as.longValue)
+    if (left.as.integerValue < right.as.integerValue)
       return left;
     return right;
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
+    if (right.type == CVT_INTEGER)
     {
-      if (left.as.doubleValue < (double)right.as.longValue)
+      if (left.as.floatValue < (double64_t)right.as.integerValue)
         return left;
       return right;
     }
-    if (left.as.doubleValue < right.as.doubleValue)
+    if (left.as.floatValue < right.as.floatValue)
       return left;
     return right;
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -2908,46 +2907,46 @@ constant_value_t constant_value_max(constant_value_t left, constant_value_t righ
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
+    if (right.type == CVT_FLOAT)
     {
-      if ((double)left.as.longValue > right.as.doubleValue)
+      if ((double64_t)left.as.integerValue > right.as.floatValue)
         return left;
       return right;
     }
-    if (left.as.longValue > right.as.longValue)
+    if (left.as.integerValue > right.as.integerValue)
       return left;
     return right;
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
+    if (right.type == CVT_INTEGER)
     {
-      if (left.as.doubleValue > (double)right.as.longValue)
+      if (left.as.floatValue > (double64_t)right.as.integerValue)
         return left;
       return right;
     }
-    if (left.as.doubleValue > right.as.doubleValue)
+    if (left.as.floatValue > right.as.floatValue)
       return left;
     return right;
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -2964,35 +2963,35 @@ constant_value_t constant_value_smaller_than(constant_value_t left, constant_val
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_boolean((double)left.as.longValue < right.as.doubleValue);
-    return constant_value_boolean(left.as.longValue < right.as.longValue);
+    if (right.type == CVT_FLOAT)
+      return constant_value_boolean((double64_t)left.as.integerValue < right.as.floatValue);
+    return constant_value_boolean(left.as.integerValue < right.as.integerValue);
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_boolean(left.as.doubleValue < (double)right.as.longValue);
-    return constant_value_boolean(left.as.doubleValue < right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_boolean(left.as.floatValue < (double64_t)right.as.integerValue);
+    return constant_value_boolean(left.as.floatValue < right.as.floatValue);
   }
   case CVT_LIST:
   {
     // return constant_value_list_operator(left, right, constant_value_smaller_than, error);
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3009,34 +3008,34 @@ constant_value_t constant_value_bigger_than(constant_value_t left, constant_valu
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_boolean((double)left.as.longValue > right.as.doubleValue);
-    return constant_value_boolean(left.as.longValue > right.as.longValue);
+    if (right.type == CVT_FLOAT)
+      return constant_value_boolean((double64_t)left.as.integerValue > right.as.floatValue);
+    return constant_value_boolean(left.as.integerValue > right.as.integerValue);
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_boolean(left.as.doubleValue > (double)right.as.longValue);
-    return constant_value_boolean(left.as.doubleValue > right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_boolean(left.as.floatValue > (double64_t)right.as.integerValue);
+    return constant_value_boolean(left.as.floatValue > right.as.floatValue);
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3055,36 +3054,36 @@ constant_value_t constant_value_equals_equals(constant_value_t left, constant_va
     if (right.type != CVT_BOOLEAN)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
     return constant_value_boolean(left.as.boolean == right.as.boolean);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_boolean((double)left.as.longValue == right.as.doubleValue);
-    return constant_value_boolean(left.as.longValue == right.as.longValue);
+    if (right.type == CVT_FLOAT)
+      return constant_value_boolean((double64_t)left.as.integerValue == right.as.floatValue);
+    return constant_value_boolean(left.as.integerValue == right.as.integerValue);
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_boolean(left.as.doubleValue == (double)right.as.longValue);
-    return constant_value_boolean(left.as.doubleValue == right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_boolean(left.as.floatValue == (double64_t)right.as.integerValue);
+    return constant_value_boolean(left.as.floatValue == right.as.floatValue);
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3103,36 +3102,36 @@ constant_value_t constant_value_not_equals(constant_value_t left, constant_value
     if (right.type != CVT_BOOLEAN)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
     return constant_value_boolean(left.as.boolean != right.as.boolean);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_boolean((double)left.as.longValue != right.as.doubleValue);
-    return constant_value_boolean(left.as.longValue != right.as.longValue);
+    if (right.type == CVT_FLOAT)
+      return constant_value_boolean((double64_t)left.as.integerValue != right.as.floatValue);
+    return constant_value_boolean(left.as.integerValue != right.as.integerValue);
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_boolean(left.as.doubleValue != (double)right.as.longValue);
-    return constant_value_boolean(left.as.doubleValue != right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_boolean(left.as.floatValue != (double64_t)right.as.integerValue);
+    return constant_value_boolean(left.as.floatValue != right.as.floatValue);
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3149,34 +3148,34 @@ constant_value_t constant_value_smaller_than_or_equals(constant_value_t left, co
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_boolean((double)left.as.longValue <= right.as.doubleValue);
-    return constant_value_boolean(left.as.longValue <= right.as.longValue);
+    if (right.type == CVT_FLOAT)
+      return constant_value_boolean((double64_t)left.as.integerValue <= right.as.floatValue);
+    return constant_value_boolean(left.as.integerValue <= right.as.integerValue);
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_boolean(left.as.doubleValue <= (double)right.as.longValue);
-    return constant_value_boolean(left.as.doubleValue <= right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_boolean(left.as.floatValue <= (double64_t)right.as.integerValue);
+    return constant_value_boolean(left.as.floatValue <= right.as.floatValue);
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3193,34 +3192,34 @@ constant_value_t constant_value_bigger_than_or_equals(constant_value_t left, con
   case CVT_BOOLEAN:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG && right.type != CVT_DOUBLE)
+    if (right.type != CVT_INTEGER && right.type != CVT_FLOAT)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_DOUBLE)
-      return constant_value_boolean((double)left.as.longValue >= right.as.doubleValue);
-    return constant_value_boolean(left.as.longValue >= right.as.longValue);
+    if (right.type == CVT_FLOAT)
+      return constant_value_boolean((double64_t)left.as.integerValue >= right.as.floatValue);
+    return constant_value_boolean(left.as.integerValue >= right.as.integerValue);
   }
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
-    if (right.type != CVT_DOUBLE && right.type != CVT_LONG)
+    if (right.type != CVT_FLOAT && right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    if (right.type == CVT_LONG)
-      return constant_value_boolean(left.as.doubleValue >= (double)right.as.longValue);
-    return constant_value_boolean(left.as.doubleValue >= right.as.doubleValue);
+    if (right.type == CVT_INTEGER)
+      return constant_value_boolean(left.as.floatValue >= (double64_t)right.as.integerValue);
+    return constant_value_boolean(left.as.floatValue >= right.as.floatValue);
   }
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3239,16 +3238,16 @@ constant_value_t constant_value_and_and(constant_value_t left, constant_value_t 
     if (right.type != CVT_BOOLEAN)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
     return constant_value_boolean(left.as.boolean && right.as.boolean);
   }
-  case CVT_LONG:
-  case CVT_DOUBLE:
+  case CVT_INTEGER:
+  case CVT_FLOAT:
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3267,16 +3266,16 @@ constant_value_t constant_value_or_or(constant_value_t left, constant_value_t ri
     if (right.type != CVT_BOOLEAN)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
     return constant_value_boolean(left.as.boolean || right.as.boolean);
   }
-  case CVT_LONG:
-  case CVT_DOUBLE:
+  case CVT_INTEGER:
+  case CVT_FLOAT:
   case CVT_LIST:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3294,12 +3293,12 @@ constant_value_t constant_value_bool_not(constant_value_t value, e_constant_oper
   {
     return constant_value_boolean(!value.as.boolean);
   }
-  case CVT_LONG:
-  case CVT_DOUBLE:
+  case CVT_INTEGER:
+  case CVT_FLOAT:
   case CVT_LIST:
   {
     *error = COE_INVALID_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3313,16 +3312,16 @@ constant_value_t constant_value_bit_not(constant_value_t value, e_constant_opera
   *error = COE_OK;
   switch (value.type)
   {
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    return constant_value_long(~value.as.longValue);
+    return constant_value_integer(~value.as.integerValue);
   }
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   case CVT_LIST:
   {
     *error = COE_INVALID_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
   case CVT_COUNT:
   default:
@@ -3337,19 +3336,19 @@ constant_value_t constant_value_bit_and(constant_value_t left, constant_value_t 
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG)
+    if (right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_long(left.as.longValue & right.as.longValue);
+    return constant_value_integer(left.as.integerValue & right.as.integerValue);
   }
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_bit_and, error);
@@ -3366,19 +3365,19 @@ constant_value_t constant_value_bit_xor(constant_value_t left, constant_value_t 
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG)
+    if (right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_long(left.as.longValue ^ right.as.longValue);
+    return constant_value_integer(left.as.integerValue ^ right.as.integerValue);
   }
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_bit_xor, error);
@@ -3395,19 +3394,19 @@ constant_value_t constant_value_bit_or(constant_value_t left, constant_value_t r
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG)
+    if (right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_long(left.as.longValue | right.as.longValue);
+    return constant_value_integer(left.as.integerValue | right.as.integerValue);
   }
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_bit_or, error);
@@ -3424,19 +3423,19 @@ constant_value_t constant_value_bit_left_shift(constant_value_t left, constant_v
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG)
+    if (right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_long(left.as.longValue << right.as.longValue);
+    return constant_value_integer(left.as.integerValue << right.as.integerValue);
   }
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_bit_left_shift, error);
@@ -3453,19 +3452,19 @@ constant_value_t constant_value_bit_right_shift(constant_value_t left, constant_
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_DOUBLE:
+  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_long(0);
+    return constant_value_integer(0);
   }
-  case CVT_LONG:
+  case CVT_INTEGER:
   {
-    if (right.type != CVT_LONG)
+    if (right.type != CVT_INTEGER)
     {
       *error = COE_INVALID_TYPE;
-      return constant_value_long(0);
+      return constant_value_integer(0);
     }
-    return constant_value_long(left.as.longValue >> right.as.longValue);
+    return constant_value_integer(left.as.integerValue >> right.as.integerValue);
   }
   case CVT_LIST:
     return constant_value_list_operator(left, right, constant_value_bit_right_shift, error);
@@ -3494,7 +3493,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   {
   case NU_PLUS:
   {
-    constant_value_t result = constant_value_add(constant_value_long(0), valueConst, &error);
+    constant_value_t result = constant_value_add(constant_value_integer(0), valueConst, &error);
     if (error)
     {
       handle_constant_operator_op_error_codes(pos, child->pos, error);
@@ -3504,7 +3503,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   }
   case NU_MINUS:
   {
-    constant_value_t result = constant_value_sub(constant_value_long(0), valueConst, &error);
+    constant_value_t result = constant_value_sub(constant_value_integer(0), valueConst, &error);
     if (error)
     {
       handle_constant_operator_op_error_codes(pos, child->pos, error);
@@ -3766,7 +3765,7 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
   ASSERT_NULL(callStack);
   ASSERT_NULL(isError);
   assert(!list_const_val_empty(list));
-  constant_value_t result = constant_value_long(0);
+  constant_value_t result = constant_value_integer(0);
   e_constant_operator_op_err_type error = COE_OK;
   line_pos_t lastPos = {0};
   for (size_t i = 0; i < list->count; ++i)
@@ -3818,13 +3817,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(sqrt(value)));
+    return node_constant(arena, pos, node_constant_double(sqrtl(value)));
   }
   case FT_CBRT:
   {
@@ -3839,13 +3838,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(cbrt(value)));
+    return node_constant(arena, pos, node_constant_double(cbrtl(value)));
   }
   case FT_HYPOT:
   {
@@ -3860,10 +3859,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
     if (isError)
       return NULL;
-    double value1 = constant_value_to_double(constValue1, &error);
+    double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg1->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
@@ -3872,13 +3871,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    double value2 = constant_value_to_double(constValue2, &error);
+    double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg2->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(hypot(value1, value2)));
+    return node_constant(arena, pos, node_constant_double(hypotl(value1, value2)));
   }
   case FT_EXP:
   {
@@ -3893,13 +3892,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(exp(value)));
+    return node_constant(arena, pos, node_constant_double(expl(value)));
   }
   case FT_EXP2:
   {
@@ -3914,13 +3913,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(exp2(value)));
+    return node_constant(arena, pos, node_constant_double(exp2l(value)));
   }
   case FT_EXPM1:
   {
@@ -3935,13 +3934,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(expm1(value)));
+    return node_constant(arena, pos, node_constant_double(expm1l(value)));
   }
   case FT_MIN:
   {
@@ -3956,10 +3955,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
     if (isError)
       return NULL;
-    double value1 = constant_value_to_double(constValue1, &error);
+    double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg1->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
@@ -3968,10 +3967,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    double value2 = constant_value_to_double(constValue2, &error);
+    double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg2->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
     return node_constant(arena, pos, node_constant_double(min(value1, value2)));
@@ -3989,10 +3988,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
     if (isError)
       return NULL;
-    double value1 = constant_value_to_double(constValue1, &error);
+    double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg1->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
@@ -4001,10 +4000,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    double value2 = constant_value_to_double(constValue2, &error);
+    double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg2->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
     return node_constant(arena, pos, node_constant_double(max(value1, value2)));
@@ -4022,13 +4021,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(fabs(value)));
+    return node_constant(arena, pos, node_constant_double(fabsl(value)));
   }
   case FT_ROUND:
   {
@@ -4043,13 +4042,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_long(round(value)));
+    return node_constant(arena, pos, node_constant_long(roundl(value)));
   }
   case FT_FLOOR:
   {
@@ -4064,13 +4063,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_long(floor(value)));
+    return node_constant(arena, pos, node_constant_long(floorl(value)));
   }
   case FT_CEIL:
   {
@@ -4085,13 +4084,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_long(ceil(value)));
+    return node_constant(arena, pos, node_constant_long(ceill(value)));
   }
   case FT_LDEXP:
   {
@@ -4106,10 +4105,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg1, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg1->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
@@ -4118,12 +4117,12 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t exponentConst = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    if (exponentConst.type != CVT_LONG)
+    if (exponentConst.type != CVT_INTEGER)
     {
       E_ERROR_EX(arg2->pos, "Exponent of function %s() must be a non decimal value!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(ldexp(value, exponentConst.as.longValue)));
+    return node_constant(arena, pos, node_constant_double(ldexpl(value, exponentConst.as.integerValue)));
   }
   case FT_SIN:
   {
@@ -4138,13 +4137,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(sin(value)));
+    return node_constant(arena, pos, node_constant_double(sinl(value)));
   }
   case FT_ASIN:
   {
@@ -4159,13 +4158,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(asin(value)));
+    return node_constant(arena, pos, node_constant_double(asinl(value)));
   }
   case FT_SINH:
   {
@@ -4180,13 +4179,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(sinh(value)));
+    return node_constant(arena, pos, node_constant_double(sinhl(value)));
   }
   case FT_COS:
   {
@@ -4201,13 +4200,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(cos(value)));
+    return node_constant(arena, pos, node_constant_double(cosl(value)));
   }
   case FT_ACOS:
   {
@@ -4222,13 +4221,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(acos(value)));
+    return node_constant(arena, pos, node_constant_double(acosl(value)));
   }
   case FT_COSH:
   {
@@ -4243,13 +4242,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(cosh(value)));
+    return node_constant(arena, pos, node_constant_double(coshl(value)));
   }
   case FT_TAN:
   {
@@ -4264,13 +4263,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(tan(value)));
+    return node_constant(arena, pos, node_constant_double(tanl(value)));
   }
   case FT_ATAN:
   {
@@ -4285,13 +4284,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(atan(value)));
+    return node_constant(arena, pos, node_constant_double(atanl(value)));
   }
   case FT_TANH:
   {
@@ -4306,13 +4305,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(tanh(value)));
+    return node_constant(arena, pos, node_constant_double(tanhl(value)));
   }
   case FT_ATAN2:
   {
@@ -4327,10 +4326,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
     if (isError)
       return NULL;
-    double value1 = constant_value_to_double(constValue1, &error);
+    double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg1->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
@@ -4339,13 +4338,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
-    double value2 = constant_value_to_double(constValue2, &error);
+    double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg2->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(atan2(value1, value2)));
+    return node_constant(arena, pos, node_constant_double(atan2l(value1, value2)));
   }
   case FT_LN:
   {
@@ -4360,13 +4359,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(log(value)));
+    return node_constant(arena, pos, node_constant_double(logl(value)));
   }
   case FT_LOG10:
   {
@@ -4381,13 +4380,13 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
     if (isError)
       return NULL;
-    double value = constant_value_to_double(constValue, &error);
+    double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_double_error_codes(arg->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(log10(value)));
+    return node_constant(arena, pos, node_constant_double(log10l(value)));
   }
   case FT_SUML:
   {
@@ -4660,11 +4659,11 @@ void node_print_result(arena_t *arena, node_variable_store_t *vs, node_t *root)
     case CVT_BOOLEAN:
       printf("\033[32m%s\033[0m\n", bool_cstr(result.value.as.boolean));
       break;
-    case CVT_LONG:
-      printf("\033[32m" LONG_PRINT_FORMAT "\033[0m\n", result.value.as.longValue);
+    case CVT_INTEGER:
+      printf("\033[32m" INTEGER_PRINT_FORMAT "\033[0m\n", result.value.as.integerValue);
       break;
-    case CVT_DOUBLE:
-      printf("\033[32m" DOUBLE_PRINT_FORMAT "\033[0m\n", result.value.as.doubleValue);
+    case CVT_FLOAT:
+      printf("\033[32m" FLOAT_PRINT_FORMAT "\033[0m\n", result.value.as.floatValue);
       break;
     case CVT_LIST:
     {
@@ -4685,11 +4684,11 @@ void node_print_result(arena_t *arena, node_variable_store_t *vs, node_t *root)
 
         switch (value.type)
         {
-        case CVT_LONG:
-          printf("\033[32m" LONG_PRINT_FORMAT "\033[0m", value.as.longValue);
+        case CVT_INTEGER:
+          printf("\033[32m" INTEGER_PRINT_FORMAT "\033[0m", value.as.integerValue);
           break;
-        case CVT_DOUBLE:
-          printf("\033[32m" DOUBLE_PRINT_FORMAT "\033[0m", value.as.doubleValue);
+        case CVT_FLOAT:
+          printf("\033[32m" FLOAT_PRINT_FORMAT "\033[0m", value.as.floatValue);
           break;
         // Should not be allowed inside lists. Only numbers are valid.
         case CVT_BOOLEAN:
@@ -4819,11 +4818,11 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
       case CVT_BOOLEAN:
         printf("\033[33m%s\033[0m", bool_cstr(node->as.constant.as.value.as.boolean));
         break;
-      case CVT_LONG:
-        printf("\033[33m" LONG_PRINT_FORMAT "\033[0m", node->as.constant.as.value.as.longValue);
+      case CVT_INTEGER:
+        printf("\033[33m" INTEGER_PRINT_FORMAT "\033[0m", node->as.constant.as.value.as.integerValue);
         break;
-      case CVT_DOUBLE:
-        printf("\033[33m" DOUBLE_PRINT_FORMAT "\033[0m", node->as.constant.as.value.as.doubleValue);
+      case CVT_FLOAT:
+        printf("\033[33m" FLOAT_PRINT_FORMAT "\033[0m", node->as.constant.as.value.as.floatValue);
         break;
       case CVT_LIST:
       {
@@ -4857,7 +4856,7 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
       if (mc == MC_INVALID)
         UNREACHABLE("Invalid math-constant-type!");
 
-      printf("\033[36m%s\033[0m (\033[33m" DOUBLE_PRINT_FORMAT "\033[0m, %s)", mathConstantTypeIdentifiers[mc], mathConstantTypeValues[mc], mathConstantTypeNames[mc]);
+      printf("\033[36m%s\033[0m (\033[33m" FLOAT_PRINT_FORMAT "\033[0m, %s)", mathConstantTypeIdentifiers[mc], mathConstantTypeValues[mc], mathConstantTypeNames[mc]);
     }
     break;
     case CN_VARIABLE:
@@ -5129,11 +5128,11 @@ bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast
     case CVT_BOOLEAN:
       printf("%s", bool_cstr(evalResult->value.as.boolean));
       break;
-    case CVT_LONG:
-      printf(LONG_PRINT_FORMAT, evalResult->value.as.longValue);
+    case CVT_INTEGER:
+      printf(INTEGER_PRINT_FORMAT, evalResult->value.as.integerValue);
       break;
-    case CVT_DOUBLE:
-      printf(DOUBLE_PRINT_FORMAT, evalResult->value.as.doubleValue);
+    case CVT_FLOAT:
+      printf(FLOAT_PRINT_FORMAT, evalResult->value.as.floatValue);
       break;
     case CVT_LIST:
     {
@@ -5154,11 +5153,11 @@ bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast
 
         switch (value.type)
         {
-        case CVT_LONG:
-          printf(LONG_PRINT_FORMAT, value.as.longValue);
+        case CVT_INTEGER:
+          printf(INTEGER_PRINT_FORMAT, value.as.integerValue);
           break;
-        case CVT_DOUBLE:
-          printf(DOUBLE_PRINT_FORMAT, value.as.doubleValue);
+        case CVT_FLOAT:
+          printf(FLOAT_PRINT_FORMAT, value.as.floatValue);
           break;
         case CVT_LIST:
         case CVT_BOOLEAN:
@@ -5182,14 +5181,15 @@ bool handle_test_result(arena_t *arena, node_test_t *test, const char *name, ast
     printf("\n");
 
     e_constant_value_to_double_err_type error = CVDC_OK;
-    double res = constant_value_to_double(evalResult->value, &error);
+    double64_t res = constant_value_to_floating_point_num(evalResult->value, &error);
     if (error != CVDC_OK)
     {
       G_ERROR("Evaluated result is not convertible to a double!");
       return false;
     }
 
-    if (!compare_doubles(res, test->expectedResult, 5))
+    // TODO: Change max decimal digits which get compared to a bigger number (in the tests all values expecte values must be changed to these amount of decimal places).
+    if (!compare_floating_point_num(res, test->expectedResult, 5))
     {
       G_ERROR("Evaluated result not equal to expected value!");
       return false;
@@ -5240,7 +5240,7 @@ bool execute_test(arena_t *arena, node_variable_store_t *vs, node_test_t *test, 
   printf("Input           = %s\n", test->input);
 
   if (!test->shouldFail)
-    printf("Expected        = " DOUBLE_PRINT_FORMAT "\n", test->expectedResult);
+    printf("Expected        = " FLOAT_PRINT_FORMAT "\n", test->expectedResult);
 
   ast_eval_res_t evalResultGivenTree = ast_eval(arena, vs, test->expressionTree);
   bool res1 = handle_test_result(arena, test, "Given-Tree     ", &evalResultGivenTree);

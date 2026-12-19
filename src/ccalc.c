@@ -175,7 +175,7 @@ void print_detail_info(const char *arg)
     {
       printf("Constant '%s':\n", mathConstantTypeIdentifiers[j]);
       printf("    %s\n", mathConstantTypeNames[j]);
-      printf("    = %f\n", mathConstantTypeValues[j]);
+      printf("    = " FLOAT_PRINT_FORMAT "\n", mathConstantTypeValues[j]);
       found = true;
       break;
     }

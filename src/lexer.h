@@ -7,6 +7,9 @@
 #define L_ERROR(message) PRINT_ERROR(L_ERROR_NAME, message)
 #define L_ERROR_SS(linePos, message, ss) PRINT_LINE_ERROR_SS(L_ERROR_NAME, linePos, message, ss)
 
+#define INTEGER_PRINT_FORMAT "%ld"
+#define FLOAT_PRINT_FORMAT "%.015Lf"
+
 typedef enum
 {
   // NUMBER OPERATORS
@@ -340,14 +343,15 @@ const char *mathConstantTypeIdentifiers[MC_COUNT] = {
 };
 
 // A double can store 15 decimal digits.
-const double mathConstantTypeValues[MC_COUNT] = {
-    [MC_PI] = 3.141592653589793,  // Ratio of a circle's circumference to its diameter.
-    [MC_TAU] = 6.283185307179586, // Ratio of a circle's circumference to its radius. Equivalent to 2 PI.
-    [MC_PHI] = 1.618033988749894, // The golden ration "(1 + sqrt(5)) / 2"
-    [MC_EULERS_NUMBER] = 2.718281828459045,
-    [MC_EULERS_CONSTANT] = 0.577215664901532,
-    [MC_OMEGA_CONSTANT] = 0.567143290409783,
-    [MC_GAUSS_CONSTANT] = 0.834626841674073,
+// TODO: Change values to long double max decimal digits!
+const double64_t mathConstantTypeValues[MC_COUNT] = {
+    [MC_PI] = 3.141592653589793L,  // Ratio of a circle's circumference to its diameter.
+    [MC_TAU] = 6.283185307179586L, // Ratio of a circle's circumference to its radius. Equivalent to 2 PI.
+    [MC_PHI] = 1.618033988749894L, // The golden ration "(1 + sqrt(5)) / 2"
+    [MC_EULERS_NUMBER] = 2.718281828459045L,
+    [MC_EULERS_CONSTANT] = 0.577215664901532L,
+    [MC_OMEGA_CONSTANT] = 0.567143290409783L,
+    [MC_GAUSS_CONSTANT] = 0.834626841674073L,
 };
 
 const char *mathConstantTypeNames[MC_COUNT] = {
@@ -844,8 +848,8 @@ const char *tokenTypeNames[TT_COUNT] = {
 
 typedef enum
 {
-  NVT_LONG,
-  NVT_DOUBLE,
+  NVT_INTEGER,
+  NVT_FLOAT,
 
   NVT_COUNT
 } e_number_value_type;
@@ -853,15 +857,15 @@ typedef enum
 static_assert(NVT_COUNT == 2, "Amount of number-values-types have changed!");
 
 const char *numberValueTypeNames[NVT_COUNT] = {
-    [NVT_LONG] = "LONG",
-    [NVT_DOUBLE] = "DOUBLE",
+    [NVT_INTEGER] = "INTEGER",
+    [NVT_FLOAT] = "FLOAT",
 };
 
 // TODO: Maybe change to big number!
 typedef union
 {
-  long longNumber;
-  double doubleNumber;
+  int64_t integerNumber;
+  double64_t floatNumber;
 } u_number_value_as;
 
 typedef struct
@@ -918,21 +922,21 @@ token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
   };
 }
 
-token_t token_number_long(long value, input_token_t *currTok)
+token_t token_number_integer_num(int64_t value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
-  token.as.number.type = NVT_LONG;
-  token.as.number.as.longNumber = value;
+  token.as.number.type = NVT_INTEGER;
+  token.as.number.as.integerNumber = value;
   return token;
 }
 
-token_t token_number_double(double value, input_token_t *currTok)
+token_t token_number_floating_point_num(double64_t value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
   token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
-  token.as.number.type = NVT_DOUBLE;
-  token.as.number.as.doubleNumber = value;
+  token.as.number.type = NVT_FLOAT;
+  token.as.number.as.floatNumber = value;
   return token;
 }
 
@@ -1476,24 +1480,22 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
       {
       case NPT_DEC_FLOAT:
       {
-        double number = 0.0;
-
-        if (!cstr_to_double(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
+        double64_t number = 0.0;
+        if (!cstr_to_floating_point_num(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
           UNREACHABLE("Error while converting a string to a decimal number!");
 
-        lexer_append(arena, &lexer, token_number_double(number, currentToken));
+        lexer_append(arena, &lexer, token_number_floating_point_num(number, currentToken));
       }
       break;
       case NPT_DEC_INT:
       case NPT_HEX:
       case NPT_BIN:
       {
-        long number = 0;
-
-        if (!cstr_to_long(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
+        int64_t number = 0;
+        if (!cstr_to_integer_num(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
           UNREACHABLE("Error while converting a string to a non decimal number!");
 
-        lexer_append(arena, &lexer, token_number_long(number, currentToken));
+        lexer_append(arena, &lexer, token_number_integer_num(number, currentToken));
       }
       break;
       case NPT_NONE:
@@ -1550,11 +1552,11 @@ void lexer_print(lexer_t *lexer)
     {
       switch (token->as.number.type)
       {
-      case NVT_LONG:
-        printf("(" LONG_PRINT_FORMAT ", %s)", token->as.number.as.longNumber, numberValueTypeNames[token->as.number.type]);
+      case NVT_INTEGER:
+        printf("(" INTEGER_PRINT_FORMAT ", %s)", token->as.number.as.integerNumber, numberValueTypeNames[token->as.number.type]);
         break;
-      case NVT_DOUBLE:
-        printf("(" DOUBLE_PRINT_FORMAT ", %s)", token->as.number.as.doubleNumber, numberValueTypeNames[token->as.number.type]);
+      case NVT_FLOAT:
+        printf("(" FLOAT_PRINT_FORMAT ", %s)", token->as.number.as.floatNumber, numberValueTypeNames[token->as.number.type]);
         break;
       case NVT_COUNT:
       default:
@@ -1579,7 +1581,7 @@ void lexer_print(lexer_t *lexer)
       if (ss_is_math_constant(&token->as.symbol))
       {
         e_math_constant_type mc = ss_to_math_constant(&token->as.symbol);
-        printf(": Math-Constant(" DOUBLE_PRINT_FORMAT ", %s)", mathConstantTypeValues[mc], mathConstantTypeNames[mc]);
+        printf(": Math-Constant(" FLOAT_PRINT_FORMAT ", %s)", mathConstantTypeValues[mc], mathConstantTypeNames[mc]);
       }
       else if (ss_is_function_type(&token->as.symbol))
       {
