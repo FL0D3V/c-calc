@@ -89,7 +89,7 @@ typedef enum
   FN_COUNT
 } e_func_node_type;
 
-static_assert(FN_COUNT == 2, "Amount of value node types have changed!");
+static_assert(FN_COUNT == 2, "Amount of func-node-types has changed!");
 
 const char *funcNodeTypeNames[FN_COUNT] = {
     [FN_BUILDIN_FUNC] = "Buildin-Function",
@@ -138,7 +138,7 @@ typedef enum
   CVT_COUNT,
 } e_constant_value_type;
 
-static_assert(CVT_COUNT == 4, "Invalid amount of constant-value-types!");
+static_assert(CVT_COUNT == 4, "Amount of constant-value-types has changed!");
 
 const char *constantValueTypeNames[CVT_COUNT] = {
     [CVT_BOOLEAN] = "Boolean",
@@ -146,6 +146,11 @@ const char *constantValueTypeNames[CVT_COUNT] = {
     [CVT_FLOAT] = "Float",
     [CVT_LIST] = "List",
 };
+
+bool const_val_type_is_number(e_constant_value_type type)
+{
+  return type == CVT_INTEGER || type == CVT_FLOAT;
+}
 
 typedef struct
 {
@@ -208,7 +213,7 @@ typedef enum
   CN_COUNT
 } e_const_node_type;
 
-static_assert(CN_COUNT == 3, "Amount of const-node-types have changed!");
+static_assert(CN_COUNT == 3, "Amount of const-node-types has changed!");
 
 const char *constNodeTypeNames[CN_COUNT] = {
     [CN_VALUE] = "Value",
@@ -272,13 +277,13 @@ node_const_t node_constant_boolean(bool value)
   return base_node_constant(constant);
 }
 
-node_const_t node_constant_long(long value)
+node_const_t node_constant_integer(long value)
 {
   constant_value_t constant = constant_value_integer(value);
   return base_node_constant(constant);
 }
 
-node_const_t node_constant_double(double64_t value)
+node_const_t node_constant_float(double64_t value)
 {
   constant_value_t constant = constant_value_float(value);
   return base_node_constant(constant);
@@ -316,7 +321,7 @@ typedef enum
   NU_COUNT,
 } e_node_unary_type;
 
-static_assert(NU_COUNT == 4, "Amount of node-unary-types have changed!");
+static_assert(NU_COUNT == 4, "Amount of node-unary-types has changed!");
 
 const char *nodeUnaryTypeNames[NU_COUNT] = {
     [NU_PLUS] = "plus",
@@ -359,7 +364,7 @@ typedef enum
   NT_COUNT
 } e_node_type;
 
-static_assert(NT_COUNT == 6, "Amount of node-types have changed");
+static_assert(NT_COUNT == 6, "Amount of node-types has changed!");
 
 const char *nodeTypeNames[NT_COUNT] = {
     [NT_EXPR_HEADER] = "header",
@@ -583,7 +588,7 @@ typedef enum
   NV_COUNT
 } e_node_variable_type;
 
-static_assert(NV_COUNT == 3, "Amount of variable-node-types have changed");
+static_assert(NV_COUNT == 3, "Amount of variable-node-types has changed!");
 
 const char *nodeVariableTypeNames[NV_COUNT] = {
     [NV_CONST_VARIABLE_DEFINITION] = "Constant-Definition",
@@ -676,7 +681,7 @@ typedef enum
   FVM_COUNT
 } e_find_var_mode;
 
-static_assert(FVM_COUNT == 4, "Amount of find-node-var-modes have changed!");
+static_assert(FVM_COUNT == 4, "Amount of find-node-var-modes has changed!");
 
 typedef enum
 {
@@ -688,7 +693,7 @@ typedef enum
   CSI_COUNT,
 } e_vs_call_stack_item_type;
 
-static_assert(CSI_COUNT == 4, "Amount of vs-call-stack-item-types have changed!");
+static_assert(CSI_COUNT == 4, "Amount of vs-call-stack-item-types has changed!");
 
 const char *vsCallStackItemTypeNames[CSI_COUNT] = {
     [CSI_GLOBAL_VAR] = "GLOBAL-VALUE",
@@ -1686,10 +1691,10 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
     switch (token->as.number.type)
     {
     case NVT_INTEGER:
-      constant = node_constant_long(token->as.number.as.integerNumber);
+      constant = node_constant_integer(token->as.number.as.integerNumber);
       break;
     case NVT_FLOAT:
-      constant = node_constant_double(token->as.number.as.floatNumber);
+      constant = node_constant_float(token->as.number.as.floatNumber);
       break;
     case NVT_COUNT:
     default:
@@ -2381,7 +2386,7 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
         assert(evaluatedNode->type == NT_CONSTANT && evaluatedNode->as.constant.type == CN_VALUE);
         constant_value_t *evalConst = &evaluatedNode->as.constant.as.value;
         // Only numbers are allowed in lists.
-        if (evalConst->type != CVT_INTEGER && evalConst->type != CVT_FLOAT)
+        if (!const_val_type_is_number(evalConst->type))
         {
           *isError = true;
           E_ERROR(evaluatedNode->pos, "Only numbers are allowed inside lists!");
@@ -2554,6 +2559,7 @@ void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e
 
 typedef constant_value_t (*constant_value_operator_func)(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error);
 
+// TODO: Add arena to generate a new list! No values should get changed only new ones generated.
 constant_value_t constant_value_list_operator(constant_value_t left, constant_value_t right, constant_value_operator_func operatorFunc, e_constant_operator_op_err_type *error)
 {
   ASSERT_NULL(operatorFunc);
@@ -2580,7 +2586,7 @@ constant_value_t constant_value_list_operator(constant_value_t left, constant_va
     node_t *lCurrNode = list_const_val_at(&left.as.list, i);
     assert(lCurrNode->type == NT_CONSTANT && lCurrNode->as.constant.type == CN_VALUE);
     constant_value_t leftConst = lCurrNode->as.constant.as.value;
-    if (leftConst.type != CVT_FLOAT && leftConst.type != CVT_INTEGER)
+    if (!const_val_type_is_number(leftConst.type))
     {
       *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
       return constant_value_integer(0);
@@ -2588,7 +2594,7 @@ constant_value_t constant_value_list_operator(constant_value_t left, constant_va
     node_t *rCurrNode = list_const_val_at(&right.as.list, i);
     assert(rCurrNode->type == NT_CONSTANT && rCurrNode->as.constant.type == CN_VALUE);
     constant_value_t rightConst = rCurrNode->as.constant.as.value;
-    if (rightConst.type != CVT_FLOAT && rightConst.type != CVT_INTEGER)
+    if (!const_val_type_is_number(rightConst.type))
     {
       *error = COE_INVALID_TYPE;
       return constant_value_integer(0);
@@ -3823,7 +3829,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(sqrtl(value)));
+    return node_constant(arena, pos, node_constant_float(sqrtl(value)));
   }
   case FT_CBRT:
   {
@@ -3844,7 +3850,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(cbrtl(value)));
+    return node_constant(arena, pos, node_constant_float(cbrtl(value)));
   }
   case FT_HYPOT:
   {
@@ -3877,7 +3883,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(hypotl(value1, value2)));
+    return node_constant(arena, pos, node_constant_float(hypotl(value1, value2)));
   }
   case FT_EXP:
   {
@@ -3898,7 +3904,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(expl(value)));
+    return node_constant(arena, pos, node_constant_float(expl(value)));
   }
   case FT_EXP2:
   {
@@ -3919,7 +3925,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(exp2l(value)));
+    return node_constant(arena, pos, node_constant_float(exp2l(value)));
   }
   case FT_EXPM1:
   {
@@ -3940,7 +3946,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(expm1l(value)));
+    return node_constant(arena, pos, node_constant_float(expm1l(value)));
   }
   case FT_MIN:
   {
@@ -3973,7 +3979,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(min(value1, value2)));
+    return node_constant(arena, pos, node_constant_float(min(value1, value2)));
   }
   case FT_MAX:
   {
@@ -4006,7 +4012,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(max(value1, value2)));
+    return node_constant(arena, pos, node_constant_float(max(value1, value2)));
   }
   case FT_ABS:
   {
@@ -4027,7 +4033,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(fabsl(value)));
+    return node_constant(arena, pos, node_constant_float(fabsl(value)));
   }
   case FT_ROUND:
   {
@@ -4048,7 +4054,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_long(roundl(value)));
+    return node_constant(arena, pos, node_constant_integer(roundl(value)));
   }
   case FT_FLOOR:
   {
@@ -4069,7 +4075,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_long(floorl(value)));
+    return node_constant(arena, pos, node_constant_integer(floorl(value)));
   }
   case FT_CEIL:
   {
@@ -4090,7 +4096,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_long(ceill(value)));
+    return node_constant(arena, pos, node_constant_integer(ceill(value)));
   }
   case FT_LDEXP:
   {
@@ -4122,7 +4128,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(arg2->pos, "Exponent of function %s() must be a non decimal value!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(ldexpl(value, exponentConst.as.integerValue)));
+    return node_constant(arena, pos, node_constant_float(ldexpl(value, exponentConst.as.integerValue)));
   }
   case FT_SIN:
   {
@@ -4143,7 +4149,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(sinl(value)));
+    return node_constant(arena, pos, node_constant_float(sinl(value)));
   }
   case FT_ASIN:
   {
@@ -4164,7 +4170,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(asinl(value)));
+    return node_constant(arena, pos, node_constant_float(asinl(value)));
   }
   case FT_SINH:
   {
@@ -4185,7 +4191,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(sinhl(value)));
+    return node_constant(arena, pos, node_constant_float(sinhl(value)));
   }
   case FT_COS:
   {
@@ -4206,7 +4212,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(cosl(value)));
+    return node_constant(arena, pos, node_constant_float(cosl(value)));
   }
   case FT_ACOS:
   {
@@ -4227,7 +4233,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(acosl(value)));
+    return node_constant(arena, pos, node_constant_float(acosl(value)));
   }
   case FT_COSH:
   {
@@ -4248,7 +4254,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(coshl(value)));
+    return node_constant(arena, pos, node_constant_float(coshl(value)));
   }
   case FT_TAN:
   {
@@ -4269,7 +4275,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(tanl(value)));
+    return node_constant(arena, pos, node_constant_float(tanl(value)));
   }
   case FT_ATAN:
   {
@@ -4290,7 +4296,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(atanl(value)));
+    return node_constant(arena, pos, node_constant_float(atanl(value)));
   }
   case FT_TANH:
   {
@@ -4311,7 +4317,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(tanhl(value)));
+    return node_constant(arena, pos, node_constant_float(tanhl(value)));
   }
   case FT_ATAN2:
   {
@@ -4344,7 +4350,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg2->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(atan2l(value1, value2)));
+    return node_constant(arena, pos, node_constant_float(atan2l(value1, value2)));
   }
   case FT_LN:
   {
@@ -4365,7 +4371,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(logl(value)));
+    return node_constant(arena, pos, node_constant_float(logl(value)));
   }
   case FT_LOG10:
   {
@@ -4386,7 +4392,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_value_to_floating_point_num_error_codes(arg->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_double(log10l(value)));
+    return node_constant(arena, pos, node_constant_float(log10l(value)));
   }
   case FT_SUML:
   {
