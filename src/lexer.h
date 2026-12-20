@@ -242,77 +242,77 @@ e_precedence next_op_prec_by_type(e_operator_type type)
 
 typedef enum
 {
-  UOP_BOOL_NOT, // !
-  UOP_BIT_NOT,  // ~
+  SVO_EXCLAMATION_MARK, // !
+  SVO_BIT_NOT,          // ~
 
-  UOP_COUNT,
-  UOP_INVALID
-} e_unary_operator_type;
+  SVO_COUNT,
+  SVO_INVALID
+} e_single_value_operator_type;
 
-static_assert(UOP_COUNT == 2, "Amount of unary-operator-types has changed!");
+static_assert(SVO_COUNT == 2, "Amount of single-value-operator-types has changed!");
 
-const char *unaryOperatorTypeIdentifiers[UOP_COUNT] = {
-    [UOP_BOOL_NOT] = "!",
-    [UOP_BIT_NOT] = "~",
+const char *singleValueOperatorTypeIdentifiers[SVO_COUNT] = {
+    [SVO_EXCLAMATION_MARK] = "!",
+    [SVO_BIT_NOT] = "~",
 };
 
-const char *unaryOperatorTypeNames[UOP_COUNT] = {
-    [UOP_BOOL_NOT] = "unary-bool-not",
-    [UOP_BIT_NOT] = "unary-bit-not",
+const char *singleValueOperatorTypeNames[SVO_COUNT] = {
+    [SVO_EXCLAMATION_MARK] = "exclamation-mark",
+    [SVO_BIT_NOT] = "bit-not",
 };
 
-e_unary_operator_type cstr_to_unary_operator_type_ex(const char *cstr, size_t len)
+e_single_value_operator_type cstr_to_single_value_operator_type_ex(const char *cstr, size_t len)
 {
   if (!cstr || len == 0)
-    return UOP_INVALID;
+    return SVO_INVALID;
 
-  for (size_t i = 0; i < UOP_COUNT; ++i)
-    if (strlen(unaryOperatorTypeIdentifiers[i]) == len &&
-        strncmp(cstr, unaryOperatorTypeIdentifiers[i], len) == 0)
-      return (e_unary_operator_type)i;
+  for (size_t i = 0; i < SVO_COUNT; ++i)
+    if (strlen(singleValueOperatorTypeIdentifiers[i]) == len &&
+        strncmp(cstr, singleValueOperatorTypeIdentifiers[i], len) == 0)
+      return (e_single_value_operator_type)i;
 
-  return UOP_INVALID;
+  return SVO_INVALID;
 }
 
-e_unary_operator_type cstr_to_unary_operator_type(const char *cstr)
+e_single_value_operator_type cstr_to_single_value_operator_type(const char *cstr)
 {
   if (!cstr)
-    return UOP_INVALID;
+    return SVO_INVALID;
 
-  for (size_t i = 0; i < UOP_COUNT; ++i)
-    if (strlen(cstr) == strlen(unaryOperatorTypeIdentifiers[i]) &&
-        strcmp(cstr, unaryOperatorTypeIdentifiers[i]) == 0)
-      return (e_unary_operator_type)i;
+  for (size_t i = 0; i < SVO_COUNT; ++i)
+    if (strlen(cstr) == strlen(singleValueOperatorTypeIdentifiers[i]) &&
+        strcmp(cstr, singleValueOperatorTypeIdentifiers[i]) == 0)
+      return (e_single_value_operator_type)i;
 
-  return UOP_INVALID;
+  return SVO_INVALID;
 }
 
-e_unary_operator_type ss_to_unary_operator_type(string_slice_t *name)
+e_single_value_operator_type ss_to_single_value_operator_type(string_slice_t *name)
 {
   if (!name || name->len == 0)
-    return UOP_INVALID;
+    return SVO_INVALID;
 
-  for (size_t i = 0; i < UOP_COUNT; ++i)
-    if (name->len == strlen(unaryOperatorTypeIdentifiers[i]) &&
-        strncmp(name->src, unaryOperatorTypeIdentifiers[i], name->len) == 0)
-      return (e_unary_operator_type)i;
+  for (size_t i = 0; i < SVO_COUNT; ++i)
+    if (name->len == strlen(singleValueOperatorTypeIdentifiers[i]) &&
+        strncmp(name->src, singleValueOperatorTypeIdentifiers[i], name->len) == 0)
+      return (e_single_value_operator_type)i;
 
-  return UOP_INVALID;
+  return SVO_INVALID;
 }
 
-bool cstr_is_unary_operator_type_ex(const char *cstr, size_t len)
+bool cstr_is_single_value_operator_type_ex(const char *cstr, size_t len)
 {
-  return cstr_to_unary_operator_type_ex(cstr, len) != UOP_INVALID;
+  return cstr_to_single_value_operator_type_ex(cstr, len) != SVO_INVALID;
 }
 
-bool cstr_is_unary_operator_type(const char *cstr)
+bool cstr_is_single_value_operator_type(const char *cstr)
 {
-  return cstr_to_unary_operator_type(cstr) != UOP_INVALID;
+  return cstr_to_single_value_operator_type(cstr) != SVO_INVALID;
 }
 
-bool ss_is_unary_operator(string_slice_t *ss)
+bool ss_is_single_value_operator(string_slice_t *ss)
 {
-  return ss_to_unary_operator_type(ss) != UOP_INVALID;
+  return ss_to_single_value_operator_type(ss) != SVO_INVALID;
 }
 
 // Reference: https://en.wikipedia.org/wiki/List_of_mathematical_constants
@@ -819,8 +819,8 @@ typedef enum
 {
   // Only numbers like '109', '53.23531'
   TT_NUMBER,
-  // All unary operators like '!', '~'
-  TT_UNARY_OPERATOR,
+  // All single value operators like '!', '~'
+  TT_SINGLE_VALUE_OPERATOR,
   // All operators like '+', '-', ...
   TT_OPERATOR,
   // All paren types
@@ -841,7 +841,7 @@ static_assert(TT_COUNT == 8, "Amount of token-types have changed");
 
 const char *tokenTypeNames[TT_COUNT] = {
     [TT_NUMBER] = "Number",
-    [TT_UNARY_OPERATOR] = "Unary-Operator",
+    [TT_SINGLE_VALUE_OPERATOR] = "Single-Value-Operator",
     [TT_OPERATOR] = "Operator",
     [TT_PAREN] = "Parenthesis",
     [TT_LITERAL] = "Literal",
@@ -881,7 +881,7 @@ typedef struct
 typedef union
 {
   number_value_t number;
-  e_unary_operator_type uop;
+  e_single_value_operator_type svop;
   e_operator_type op;
   e_paren_type paren;
   e_common_literal_type literal;
@@ -944,11 +944,11 @@ token_t token_number_floating_point_num(double64_t value, input_token_t *currTok
   return token;
 }
 
-token_t token_unary_operator(e_unary_operator_type value, input_token_t *currTok)
+token_t token_single_value_operator(e_single_value_operator_type value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_UNARY_OPERATOR, currTok->pos, currTok);
-  token.as.uop = value;
+  token_t token = base_token(TT_SINGLE_VALUE_OPERATOR, currTok->pos, currTok);
+  token.as.svop = value;
   return token;
 }
 
@@ -1022,14 +1022,14 @@ bool tok_is_end(token_t *token)
   return tok_is_eol(token) || tok_is_eof(token);
 }
 
-bool tok_is_specific_unary_operator(token_t *token, e_unary_operator_type type)
+bool tok_is_specific_single_value_operator(token_t *token, e_single_value_operator_type type)
 {
-  return tok_is(token, TT_UNARY_OPERATOR) && token->as.uop == type;
+  return tok_is(token, TT_SINGLE_VALUE_OPERATOR) && token->as.svop == type;
 }
 
-bool tok_not_specific_unary_operator(token_t *token, e_unary_operator_type type)
+bool tok_not_specific_single_value_operator(token_t *token, e_single_value_operator_type type)
 {
-  return tok_not(token, TT_UNARY_OPERATOR) || token->as.uop != type;
+  return tok_not(token, TT_SINGLE_VALUE_OPERATOR) || token->as.svop != type;
 }
 
 bool tok_is_specific_operator(token_t *token, e_operator_type type)
@@ -1075,6 +1075,19 @@ bool tok_is_math_constant(token_t *token)
 bool tok_is_function_type(token_t *token)
 {
   return tok_is(token, TT_SYMBOL) && ss_is_function_type(&token->as.symbol);
+}
+
+bool tok_is_unary_operator(token_t *token)
+{
+  return tok_is_specific_operator(token, OP_ADD) ||
+         tok_is_specific_operator(token, OP_SUB) ||
+         tok_is_specific_single_value_operator(token, SVO_EXCLAMATION_MARK) ||
+         tok_is_specific_single_value_operator(token, SVO_BIT_NOT);
+}
+
+bool tok_not_unary_operator(token_t *token)
+{
+  return !tok_is_unary_operator(token);
 }
 
 // Lexer checks
@@ -1320,18 +1333,18 @@ bool lex_current_not(lexer_t *lexer, e_token_type tt)
   return tok_not(lex_current(lexer), tt);
 }
 
-bool lex_current_is_specific_unary_operator(lexer_t *lexer, e_unary_operator_type uot)
+bool lex_current_is_specific_single_value_operator(lexer_t *lexer, e_single_value_operator_type svop)
 {
   assert(lexer);
   assert(lex_is_valid(lexer));
-  return tok_is_specific_unary_operator(lex_current(lexer), uot);
+  return tok_is_specific_single_value_operator(lex_current(lexer), svop);
 }
 
-bool lex_current_not_specific_unary_operator(lexer_t *lexer, e_unary_operator_type uot)
+bool lex_current_not_specific_single_value_operator(lexer_t *lexer, e_single_value_operator_type svop)
 {
   assert(lexer);
   assert(lex_is_valid(lexer));
-  return tok_not_specific_unary_operator(lex_current(lexer), uot);
+  return tok_not_specific_single_value_operator(lex_current(lexer), svop);
 }
 
 bool lex_current_is_specific_operator(lexer_t *lexer, e_operator_type ot)
@@ -1398,6 +1411,20 @@ bool lex_current_is_function_type(lexer_t *lexer)
   return tok_is_function_type(lex_current(lexer));
 }
 
+bool lex_current_is_unary_operator(lexer_t *lexer)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  return tok_is_unary_operator(lex_current(lexer));
+}
+
+bool lex_current_not_unary_operator(lexer_t *lexer)
+{
+  assert(lexer);
+  assert(lex_is_valid(lexer));
+  return tok_not_unary_operator(lex_current(lexer));
+}
+
 lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
 {
   ASSERT_NULL(arena);
@@ -1433,13 +1460,13 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     }
     case IT_LITERAL:
     {
-      if (ss_is_unary_operator(&currentToken->value))
+      if (ss_is_single_value_operator(&currentToken->value))
       {
-        e_unary_operator_type uop = ss_to_unary_operator_type(&currentToken->value);
-        if (uop == UOP_INVALID)
+        e_single_value_operator_type uop = ss_to_single_value_operator_type(&currentToken->value);
+        if (uop == SVO_INVALID)
           UNREACHABLE("Invalid unary-operator-type!");
 
-        lexer_append(arena, &lexer, token_unary_operator(uop, currentToken));
+        lexer_append(arena, &lexer, token_single_value_operator(uop, currentToken));
       }
       else if (ss_is_operator(&currentToken->value))
       {
@@ -1568,8 +1595,8 @@ void lexer_print(lexer_t *lexer)
       }
     }
     break;
-    case TT_UNARY_OPERATOR:
-      printf("(%s)", unaryOperatorTypeNames[token->as.uop]);
+    case TT_SINGLE_VALUE_OPERATOR:
+      printf("(%s)", singleValueOperatorTypeNames[token->as.svop]);
       break;
     case TT_OPERATOR:
       printf("(%s): precedence: %d, right-associative: %s", operatorTypeNames[token->as.op], operatorPrecedence[token->as.op], bool_cstr(operatorRightAssociative[token->as.op]));

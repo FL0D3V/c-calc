@@ -44,6 +44,7 @@ typedef enum
 {
   NT_EXPR_HEADER,
   NT_UNARY,
+  NT_POSTFIX,
   NT_CONSTANT,
   NT_BINOP,
   NT_FUNCTION,
@@ -52,11 +53,12 @@ typedef enum
   NT_COUNT
 } e_node_type;
 
-static_assert(NT_COUNT == 6, "Amount of node-types has changed!");
+static_assert(NT_COUNT == 7, "Amount of node-types has changed!");
 
 const char *nodeTypeNames[NT_COUNT] = {
     [NT_EXPR_HEADER] = "header",
     [NT_UNARY] = "unary",
+    [NT_POSTFIX] = "postfix",
     [NT_CONSTANT] = "constant",
     [NT_BINOP] = "operator",
     [NT_FUNCTION] = "function",
@@ -364,6 +366,32 @@ typedef struct
   node_t *child;
 } node_unary_t;
 
+typedef enum
+{
+  NP_FACULTY,
+  // TODO: List access at index.
+
+  NP_COUNT,
+} e_node_postfix_type;
+
+static_assert(NP_COUNT == 1, "Amount of node-postfix-types has changed!");
+
+const char *nodePostfixTypeNames[NP_COUNT] = {
+    [NP_FACULTY] = "faculty",
+};
+
+void print_postfix_type_name(e_node_postfix_type type)
+{
+  printf("%s-%s", nodeTypeNames[NT_POSTFIX], nodePostfixTypeNames[type]);
+}
+
+// TODO: Probably add union for multiple types like list index access.
+typedef struct
+{
+  e_node_postfix_type type;
+  node_t *child;
+} node_postfix_t;
+
 typedef struct
 {
   string_view_t input;
@@ -375,6 +403,7 @@ typedef union
   node_expression_header_t exprHeader;
   node_const_t constant;
   node_unary_t unary;
+  node_postfix_t postfix;
   node_binop_t binop;
   node_paren_t paren;
   node_func_t func;
@@ -421,6 +450,20 @@ node_t *node_unary(arena_t *arena, line_pos_t pos, e_node_unary_type type, node_
   if (!node)
     return NULL;
   node->as.unary = (node_unary_t){
+      .type = type,
+      .child = child,
+  };
+  return node;
+}
+
+// TODO: Probably implement union type for different postfix types (e.g. list access at index).
+node_t *node_postfix(arena_t *arena, line_pos_t pos, e_node_postfix_type type, node_t *child)
+{
+  ASSERT_NULL(arena);
+  node_t *node = base_node(arena, pos, NT_POSTFIX);
+  if (!node)
+    return NULL;
+  node->as.postfix = (node_postfix_t){
       .type = type,
       .child = child,
   };
@@ -1325,6 +1368,7 @@ void print_variables(arena_t *arena, node_variable_store_t *vs, bool showValue, 
 // Expression parsing
 node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
+node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
@@ -1757,38 +1801,38 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   if (*isError || lex_at_end(lexer))
     return NULL;
 
-  if (lex_current_not(lexer, TT_OPERATOR) &&
-      lex_current_not(lexer, TT_UNARY_OPERATOR))
+  if (lex_current_not(lexer, TT_OPERATOR) && lex_current_not(lexer, TT_SINGLE_VALUE_OPERATOR))
     return NULL;
 
-  token_t *token = lex_current(lexer);
-  e_node_unary_type type = NU_PLUS;
+  token_t *unaryStartToken = lex_current(lexer);
 
-  if (lex_current_is(lexer, TT_UNARY_OPERATOR) && token->as.op >= OP_COUNT)
-    UNREACHABLE("Invalid unary-operator-type!");
+  if (lex_current_is(lexer, TT_SINGLE_VALUE_OPERATOR) && unaryStartToken->as.svop >= SVO_COUNT)
+    UNREACHABLE("Invalid single-value-operator-type!");
 
-  if (lex_current_is(lexer, TT_OPERATOR) && token->as.op >= OP_COUNT)
+  if (lex_current_is(lexer, TT_OPERATOR) && unaryStartToken->as.op >= OP_COUNT)
     UNREACHABLE("Invalid operator-type!");
+
+  e_node_unary_type type = NU_COUNT;
 
   if (lex_current_is_specific_operator(lexer, OP_ADD))
     type = NU_PLUS;
   else if (lex_current_is_specific_operator(lexer, OP_SUB))
     type = NU_MINUS;
-  else if (lex_current_is_specific_unary_operator(lexer, UOP_BOOL_NOT))
+  else if (lex_current_is_specific_single_value_operator(lexer, SVO_EXCLAMATION_MARK))
     type = NU_BOOL_NOT;
-  else if (lex_current_is_specific_unary_operator(lexer, UOP_BIT_NOT))
+  else if (lex_current_is_specific_single_value_operator(lexer, SVO_BIT_NOT))
     type = NU_BIT_NOT;
   else
   {
     *isError = true;
-    S_ERROR_EX(lex_current_line_pos(lexer), "'%s' is an invalid unary operator!", operatorTypeIdentifiers[token->as.op]);
+    S_ERROR_SV(lex_current_line_pos(lexer), "'" SV_FMT "' is an invalid unary operator!", &unaryStartToken->in);
     return NULL;
   }
 
   if (!lex_can_peek(lexer))
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a unary operator!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected an expression after a unary operator!");
     return NULL;
   }
 
@@ -1797,11 +1841,11 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   if (lex_at_end(lexer))
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a unary operator!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected an expression after a unary operator!");
     return NULL;
   }
 
-  if (lex_current_is(lexer, TT_OPERATOR))
+  if (lex_current_is_unary_operator(lexer))
   {
     *isError = true;
     S_ERROR(lex_current_line_pos(lexer), "Nested unary operators are not allowed!");
@@ -1809,14 +1853,57 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   }
 
   node_t *child = try_parse_primary(arena, lexer, stackSize, isError);
-
   if (!child || *isError)
   {
     *isError = true;
     return NULL;
   }
 
-  return node_unary(arena, token->pos, type, child);
+  assert(type != NU_COUNT);
+
+  return node_unary(arena, unaryStartToken->pos, type, child);
+}
+
+// TODO: Rethink, maybe parse it directly inside parse primary.
+node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(lexer);
+  ASSERT_NULL(stackSize);
+  ASSERT_NULL(isError);
+  assert(lex_is_valid(lexer));
+
+  if (*isError || lex_at_end(lexer))
+    return NULL;
+
+  node_t *child = try_parse_primary(arena, lexer, stackSize, isError);
+  if (!child || *isError)
+  {
+    *isError = true;
+    return NULL;
+  }
+
+  if (lex_at_end(lexer))
+    return child;
+
+  token_t *postfixStartToken = lex_current(lexer);
+
+  if (lex_current_is(lexer, TT_SINGLE_VALUE_OPERATOR) && postfixStartToken->as.svop >= SVO_COUNT)
+    UNREACHABLE("Invalid single-value-operator-type!");
+
+  e_node_postfix_type type = NP_COUNT;
+
+  // TODO: Add array access at index with "[INDEX]".
+  if (lex_current_is_specific_single_value_operator(lexer, SVO_EXCLAMATION_MARK))
+    type = NP_FACULTY;
+  else
+    return child;
+
+  lex_seek(lexer);
+
+  assert(type != NP_COUNT);
+
+  return node_postfix(arena, postfixStartToken->pos, type, child);
 }
 
 node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1875,7 +1962,9 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
   if (*isError || lex_at_end(lexer))
     return NULL;
 
-  node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
+  // TODO: Rethink!
+  // node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
+  node_t *lhs = try_parse_postfix(arena, lexer, stackSize, isError);
   if (!lhs || *isError)
   {
     *isError = true;
@@ -2548,6 +2637,8 @@ typedef enum
   COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE,
   COE_DIV_BY_ZERO,
   COE_LISTS_NOT_EQUAL_LENGTH,
+  COE_FACULTY_NOT_POSSIBLE_WITH_VALUE_SMALLER_ZERO,
+  COE_FACULTY_NUMBER_OVERFLOW,
 } e_constant_operator_op_err_type;
 
 // TODO: Maybe improve error-messages with additional data like names!
@@ -2570,6 +2661,12 @@ void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e
     break;
   case COE_LISTS_NOT_EQUAL_LENGTH:
     E_ERROR(rPos, "Both lists must be of equal length!");
+    break;
+  case COE_FACULTY_NOT_POSSIBLE_WITH_VALUE_SMALLER_ZERO:
+    E_ERROR(lPos, "Faculty of negativ numbers doesn't exist!");
+    break;
+  case COE_FACULTY_NUMBER_OVERFLOW:
+    E_ERROR_EX(lPos, "Integer-Overflow! Maximum value for faculty-calculations with this datatype is %llu (20!).", ULLONG_MAX);
     break;
   default:
     UNREACHABLE("Invalid constant-operator-op-err-type!");
@@ -2716,6 +2813,47 @@ constant_value_t constant_value_unary_minus(arena_t *arena, line_pos_t operatorP
     return constant_value_float(0.0L - value.as.floatValue);
   case CVT_LIST:
     return constant_value_list_operator(arena, operatorPos, value, constant_value_unary_minus, error);
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
+constant_value_t constant_value_faculty(arena_t *arena, line_pos_t operatorPos, constant_value_t value, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (value.type)
+  {
+  case CVT_INTEGER:
+  {
+    int64_t input = value.as.integerValue;
+    if (input < 0)
+    {
+      *error = COE_FACULTY_NOT_POSSIBLE_WITH_VALUE_SMALLER_ZERO;
+      return constant_value_integer(0);
+    }
+    size_t n = (size_t)input;
+    uint64_t result = 1;
+    for (size_t i = 1; i <= n; ++i)
+    {
+      if (result > ULLONG_MAX / i)
+      {
+        *error = COE_FACULTY_NUMBER_OVERFLOW;
+        return constant_value_integer(0);
+      }
+      result *= i;
+    }
+    return constant_value_integer((int64_t)result);
+  }
+  case CVT_BOOLEAN:
+  case CVT_FLOAT:
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_integer(0);
+  }
+  case CVT_LIST:
+    return constant_value_list_operator(arena, operatorPos, value, constant_value_faculty, error);
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3653,6 +3791,39 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case NU_COUNT:
   default:
     UNREACHABLE("Invalid node-unary-type!");
+  }
+}
+
+node_t *ast_eval_postfix(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, node_t *child, e_node_postfix_type type, vs_call_stack_t *callStack)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(vs);
+  ASSERT_NULL(child);
+  ASSERT_NULL(callStack);
+
+  bool isError = false;
+
+  constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
+  if (isError)
+    return NULL;
+
+  e_constant_operator_op_err_type error = COE_OK;
+
+  switch (type)
+  {
+  case NP_FACULTY:
+  {
+    constant_value_t result = constant_value_faculty(arena, pos, valueConst, &error);
+    if (error)
+    {
+      handle_constant_operator_op_error_codes(pos, child->pos, error);
+      return NULL;
+    }
+    return node_constant(arena, child->pos, base_node_constant(result));
+  }
+  case NP_COUNT:
+  default:
+    UNREACHABLE("Invalid node-postfix-type!");
   }
 }
 
@@ -4685,6 +4856,18 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
 
     return ast_eval_unary(arena, vs, expr->pos, child, unary->type, callStack);
   }
+  case NT_POSTFIX:
+  {
+    node_postfix_t *postfix = &expr->as.postfix;
+
+    ASSERT_NULL(postfix->child);
+
+    node_t *child = ast_eval_ex(arena, vs, postfix->child, callStack);
+    if (!child)
+      return NULL;
+
+    return ast_eval_postfix(arena, vs, expr->pos, child, postfix->type, callStack);
+  }
   case NT_BINOP:
   {
     node_binop_t *binop = &expr->as.binop;
@@ -4950,10 +5133,31 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
     node_t *child = unaryNode->child;
 
     if (unaryNode->type >= NU_COUNT)
-      UNREACHABLE("Invalid node-prefix-type!");
+      UNREACHABLE("Invalid node-unary-type!");
 
     _PRINT_DEPTH_SPACES(indented, depth);
     print_unary_type_name(unaryNode->type);
+    printf("(");
+    bool isChildConst = node_is_const(vs, child, callStack);
+    if (indented && !isChildConst)
+      printf("\n");
+    print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
+    if (indented && !isChildConst)
+      printf("\n");
+    _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
+    printf(")");
+  }
+  break;
+  case NT_POSTFIX:
+  {
+    node_postfix_t *postfixNode = &node->as.postfix;
+    node_t *child = postfixNode->child;
+
+    if (postfixNode->type >= NP_COUNT)
+      UNREACHABLE("Invalid node-postfix-type!");
+
+    _PRINT_DEPTH_SPACES(indented, depth);
+    print_postfix_type_name(postfixNode->type);
     printf("(");
     bool isChildConst = node_is_const(vs, child, callStack);
     if (indented && !isChildConst)

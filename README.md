@@ -69,6 +69,13 @@ A simple linux terminal calculator written in C which can parse a given mathemat
 
 <br>
 
+**Supported postfix operators:**
+| **Operator** | **Description** | **Usage** | **Example** | **Returns** |
+|--|--|--|--|--|
+| **!** | Faculty | x! | 5! = 120 | Number |
+
+<br>
+
 **Implemented constants:**
 | **Usage** | **Description** |
 |--|--|

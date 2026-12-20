@@ -42,6 +42,10 @@ All planned operators.
 - [X] '!': Boolean NOT: !x -> !(10 >= 15) = true
 - [X] '~': Bitwise NOT: ~x -> !10 = -11
 
+### Postfix operators
+
+- [X] '!': Faculty: x! -> 5! = 120
+
 ### Operators
 
 - [X] '+': Add two numbers. Returns a number.
