@@ -114,6 +114,7 @@ A simple linux terminal calculator written in C which can parse a given mathemat
 | **prodl(x)** | Returns the product of all items inside the list x. |
 | **minl(x)** | Returns the smallest value inside the given list x. |
 | **maxl(x)** | Returns the biggest value inside the given list x. |
+| **rangel(n, x)** | Returns a list of length n with all values set to x. |
 
 <br>
 

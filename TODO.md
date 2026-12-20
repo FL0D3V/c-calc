@@ -97,6 +97,7 @@ All planned functions. Some might need reconsiderations before implementation.
 - [X] prodl(x): Returns the product of all items inside the list x.
 - [X] minl(x): Returns the smallest value inside the given list x.
 - [X] maxl(x): Returns the biggest value inside the given list x.
+- [X] rangel(n, x): Returns a list of length n with all values set to x.
 - [ ] Example: integral(a, b, x => f(x)): Returns the ranged integral from a to b.
 - [ ] Example: maxr(a, b, x => f(x)): Returns the maximum between a and b.
 - [ ] Example: minr(a, b, x => f(x)): Returns the minimum between a and b.

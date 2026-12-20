@@ -459,12 +459,13 @@ typedef enum
   FT_PRODL,
   FT_MINL,
   FT_MAXL,
+  FT_RANGEL,
 
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 29, "Amount of function-types has changed!");
+static_assert(FT_COUNT == 30, "Amount of function-types has changed!");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -502,6 +503,7 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     [FT_PRODL] = "prodl",
     [FT_MINL] = "minl",
     [FT_MAXL] = "maxl",
+    [FT_RANGEL] = "rangel",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
@@ -540,6 +542,7 @@ const char *functionTypeNames[FT_COUNT] = {
     [FT_PRODL] = "List-Product",
     [FT_MINL] = "List-Min",
     [FT_MAXL] = "List-Max",
+    [FT_RANGEL] = "List-Range",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
@@ -579,6 +582,7 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_PRODL] = "Returns the product of all items inside the given list x.",
     [FT_MINL] = "Returns the smallest value inside the given list x.",
     [FT_MAXL] = "Returns the biggest value inside the given list x.",
+    [FT_RANGEL] = "Returns a list of length n with all values set to x.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)
