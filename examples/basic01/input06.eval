@@ -1,11 +1,29 @@
-# The specific values.
+# A test of an integral calculation with internal functions and lists.
+
+# The specific range.
 lB = 1
 rB = 5
-n = 28
 
-# dx and current value
+# Printing the range values.
+= lB
+= rB
+
+# The specific function for the integral.
+# Result for function below: 45.346938775510204
+#f(x) = 1 + x ^ 2
+
+# Result for function below: 84.663148876327411
+f(x) = 2 ^ x + x ^ 2
+
+
+# Integral specific internal functions and values.
+n = 28
 dx(a, b, n) = (b - a) / n
 ldx(x) = lB + lB * dx(lB, rB, n) * x
+
+# Printing internal integral values.
+= n
+= dx(lB, rB, n)
 
 x1 = ldx(0)
 x2 = ldx(1)
@@ -38,49 +56,8 @@ x28 = ldx(27)
 x29 = ldx(28)
 x30 = ldx(29)
 
-# The specific function for the integral.
-#f(x) = 1 + x ^ 2
-f(x) = 2 ^ x + x ^ 2
-
 Tn = (dx(lB, rB, n) / 2) * suml([f(x1), 2 * f(x2), 2 * f(x3), 2 * f(x4), 2 * f(x5), 2 * f(x6), 2 * f(x7), 2 * f(x8), 2 * f(x9), 2 * f(x10), 2 * f(x11), 2 * f(x12), 2 * f(x13), 2 * f(x14), 2 * f(x15), 2 * f(x16), 2 * f(x17), 2 * f(x18), 2 * f(x19), 2 * f(x20), 2 * f(x21), 2 * f(x22), 2 * f(x23), 2 * f(x24), 2 * f(x25), 2 * f(x26), 2 * f(x27), 2 * f(x28), f(x29)])
 
-= n
-= dx(lB, rB, n)
-= lB
-= rB
 
 # The result integral from 'lB' to 'rB' with 'n' steps.
 = Tn
-#= 45.346938775510204
-#= 84.663148876327411
-
-#= x1
-#= x2
-#= x3
-#= x4
-#= x5
-#= x6
-#= x7
-#= x8
-#= x9
-#= x10
-#= x11
-#= x12
-#= x13
-#= x14
-#= x15
-#= x16
-#= x17
-#= x18
-#= x19
-#= x20
-#= x21
-#= x22
-#= x23
-#= x24
-#= x25
-#= x26
-#= x27
-#= x28
-#= x29
-#= x30
