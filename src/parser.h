@@ -1834,22 +1834,22 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
 
   if (!node)
     node = try_parse_paren(arena, lexer, stackSize, isError);
-  if (!node && *isError)
+  if (*isError) // TODO: Rethink! "!node && "
     return NULL;
 
   if (!node)
     node = try_parse_func(arena, lexer, stackSize, isError);
-  if (!node && *isError)
+  if (*isError) // TODO: Rethink! "!node && "
     return NULL;
 
   if (!node)
     node = try_parse_unary(arena, lexer, stackSize, isError);
-  if (!node && *isError)
+  if (*isError) // TODO: Rethink! "!node && "
     return NULL;
 
   if (!node)
     node = try_parse_list(arena, lexer, stackSize, isError);
-  if (!node && *isError)
+  if (*isError) // TODO: Rethink! "!node && "
     return NULL;
 
   if (!node)
@@ -1857,8 +1857,8 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
 
   if (!node)
   {
-    S_ERROR_SV(lex_current_line_pos(lexer), "Invalid token: '" SV_FMT "'", &lex_current(lexer)->in);
     *isError = true;
+    S_ERROR_SV(lex_current_line_pos(lexer), "Expected an expression but got: '" SV_FMT "'", &lex_current(lexer)->in);
   }
 
   return node;
