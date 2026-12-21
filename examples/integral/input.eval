@@ -1,0 +1,21 @@
+# A test of an integral calculation with internal functions and lists.
+
+# The specific range. Change these values!
+lB = 1
+rB = 5
+
+# The specific function for the integral. Change to the function you want!
+f(x) = 1 + x ^ 2        # Result: 45.34
+#f(x) = 2 ^ x + x ^ 2    # Result: 84.638178518738898
+#f(x) = 1 / x ^ 2        # Result: 0.801650024549886
+
+
+# Printing the range values.
+= lB
+= rB
+# Printing internal integral values.
+= n
+= dx(lB, rB, n)
+
+# Printing the result. The integral from 'lB' to 'rB' with 'n' steps.
+= Tn

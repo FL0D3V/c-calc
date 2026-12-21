@@ -9,21 +9,16 @@ rB = 5
 = rB
 
 # The specific function for the integral.
-# Result for function below: 45.346938775510204
-#f(x) = 1 + x ^ 2
-
-# Result for function below: 84.663148876327411
-f(x) = 2 ^ x + x ^ 2
+f(x) = 1 + x ^ 2        # Result: 45.34
+#f(x) = 2 ^ x + x ^ 2    # Result: 84.638178518738898
+#f(x) = 1 / x ^ 2        # Result: 0.801650024549886
 
 
 # Integral specific internal functions and values.
-n = 28
+n = 40
 dx(a, b, n) = (b - a) / n
-ldx(x) = lB + lB * dx(lB, rB, n) * x
+ldx(x) = lB + x * dx(lB, rB, n)
 
-# Printing internal integral values.
-= n
-= dx(lB, rB, n)
 
 x1 = ldx(0)
 x2 = ldx(1)
@@ -55,9 +50,29 @@ x27 = ldx(26)
 x28 = ldx(27)
 x29 = ldx(28)
 x30 = ldx(29)
+x31 = ldx(30)
+x32 = ldx(31)
+x33 = ldx(32)
+x34 = ldx(33)
+x35 = ldx(34)
+x36 = ldx(35)
+x37 = ldx(36)
+x38 = ldx(37)
+x39 = ldx(38)
+x40 = ldx(39)
+x41 = ldx(40)
+x42 = ldx(41)
+x43 = ldx(42)
+x44 = ldx(43)
+x45 = ldx(44)
 
-Tn = (dx(lB, rB, n) / 2) * suml([f(x1), 2 * f(x2), 2 * f(x3), 2 * f(x4), 2 * f(x5), 2 * f(x6), 2 * f(x7), 2 * f(x8), 2 * f(x9), 2 * f(x10), 2 * f(x11), 2 * f(x12), 2 * f(x13), 2 * f(x14), 2 * f(x15), 2 * f(x16), 2 * f(x17), 2 * f(x18), 2 * f(x19), 2 * f(x20), 2 * f(x21), 2 * f(x22), 2 * f(x23), 2 * f(x24), 2 * f(x25), 2 * f(x26), 2 * f(x27), 2 * f(x28), f(x29)])
+# Calculates the integral
+indexes = [f(x1), 2 * f(x2), 2 * f(x3), 2 * f(x4), 2 * f(x5), 2 * f(x6), 2 * f(x7), 2 * f(x8), 2 * f(x9), 2 * f(x10), 2 * f(x11), 2 * f(x12), 2 * f(x13), 2 * f(x14), 2 * f(x15), 2 * f(x16), 2 * f(x17), 2 * f(x18), 2 * f(x19), 2 * f(x20), 2 * f(x21), 2 * f(x22), 2 * f(x23), 2 * f(x24), 2 * f(x25), 2 * f(x26), 2 * f(x27), 2 * f(x28), 2 * f(x29), 2 * f(x30), 2 * f(x31), 2 * f(x32), 2 * f(x33), 2 * f(x34), 2 * f(x35), 2 * f(x36), 2 * f(x37), 2 * f(x38), 2 * f(x39), 2 * f(x40), f(x41)]
+Tn = (dx(lB, rB, n) / 2) * suml(indexes)
 
+# Printing internal integral values.
+= n
+= dx(lB, rB, n)
 
 # The result integral from 'lB' to 'rB' with 'n' steps.
 = Tn
