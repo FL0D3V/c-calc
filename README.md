@@ -72,7 +72,8 @@ A simple linux terminal calculator written in C which can parse a given mathemat
 **Supported postfix operators:**
 | **Operator** | **Description** | **Usage** | **Example** | **Returns** |
 |--|--|--|--|--|
-| **!** | Faculty | x! | 5! = 120 | Number |
+| **!** | The faculty of a number | x! | 5! = 120 | Number |
+| **[x]** | List-Item at index x | list[x] | [1,2,3][1] = 2 | Number |
 
 <br>
 

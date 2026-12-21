@@ -27,7 +27,7 @@
 - [X] Different constant value types, not only double. For example: long, double, list, ...
 - [X] Implement list functions.
 - [X] Implement equality checks. With this you could write f.e '5 + 10 == 20 - 5' and get f.e. 'true' or 'false'. Can later also be used for solving math equations for a specific variable.
-- Implement local lambda functions for parsing functions to a function as an argument and give that function arg an internal value. Could be used for ranged functions like integral or getting extreme values of quadratic formulas.
+- [ ] Implement local lambda functions for parsing functions to a function as an argument and give that function arg an internal value. Could be used for ranged functions like integral or getting extreme values of quadratic formulas.
 - [ ] Implement new-line capabilities for files to break up a long math expression or f.e. function assignment into multiple lines. For this the '\' literal could be used like in c makros. The definitions would work exactly the same way as in a single line but it is easier to read and use in files. This should only work in files not in the cli. Or expressions could be parsed like in c with cells. A cell is a single expression but can be across multiple lines till a delimiter.
 - [ ] Solving math expressions with variables and assignments.
 
@@ -45,6 +45,7 @@ All planned operators.
 ### Postfix operators
 
 - [X] '!': Faculty: x! -> 5! = 120
+- [x] '[x]': List-Item at index x: [1,2,3][1] = 2
 
 ### Operators
 

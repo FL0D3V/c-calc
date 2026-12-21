@@ -369,15 +369,16 @@ typedef struct
 typedef enum
 {
   NP_FACULTY,
-  // TODO: List access at index.
+  NP_LIST_AT_INDEX,
 
   NP_COUNT,
 } e_node_postfix_type;
 
-static_assert(NP_COUNT == 1, "Amount of node-postfix-types has changed!");
+static_assert(NP_COUNT == 2, "Amount of node-postfix-types has changed!");
 
 const char *nodePostfixTypeNames[NP_COUNT] = {
     [NP_FACULTY] = "faculty",
+    [NP_LIST_AT_INDEX] = "list-at-index",
 };
 
 void print_postfix_type_name(e_node_postfix_type type)
@@ -385,10 +386,10 @@ void print_postfix_type_name(e_node_postfix_type type)
   printf("%s-%s", nodeTypeNames[NT_POSTFIX], nodePostfixTypeNames[type]);
 }
 
-// TODO: Probably add union for multiple types like list index access.
 typedef struct
 {
   e_node_postfix_type type;
+  node_t *listIndex;
   node_t *child;
 } node_postfix_t;
 
@@ -433,6 +434,7 @@ node_t *base_node(arena_t *arena, line_pos_t pos, e_node_type type)
 node_t *node_expr_header(arena_t *arena, line_pos_t pos, string_view_t input, node_t *child)
 {
   ASSERT_NULL(arena);
+  ASSERT_NULL(child);
   node_t *node = base_node(arena, pos, NT_EXPR_HEADER);
   if (!node)
     return NULL;
@@ -446,6 +448,8 @@ node_t *node_expr_header(arena_t *arena, line_pos_t pos, string_view_t input, no
 node_t *node_unary(arena_t *arena, line_pos_t pos, e_node_unary_type type, node_t *child)
 {
   ASSERT_NULL(arena);
+  assert(type < NU_COUNT);
+  ASSERT_NULL(child);
   node_t *node = base_node(arena, pos, NT_UNARY);
   if (!node)
     return NULL;
@@ -456,17 +460,35 @@ node_t *node_unary(arena_t *arena, line_pos_t pos, e_node_unary_type type, node_
   return node;
 }
 
-// TODO: Probably implement union type for different postfix types (e.g. list access at index).
-node_t *node_postfix(arena_t *arena, line_pos_t pos, e_node_postfix_type type, node_t *child)
+node_t *base_node_postfix(arena_t *arena, line_pos_t pos, e_node_postfix_type type, node_t *child, node_t *listIndex)
 {
   ASSERT_NULL(arena);
+  ASSERT_NULL(child);
   node_t *node = base_node(arena, pos, NT_POSTFIX);
   if (!node)
     return NULL;
   node->as.postfix = (node_postfix_t){
       .type = type,
       .child = child,
+      .listIndex = listIndex,
   };
+  return node;
+}
+
+node_t *node_postfix_faculty(arena_t *arena, line_pos_t pos, node_t *child)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(child);
+  node_t *node = base_node_postfix(arena, pos, NP_FACULTY, child, NULL);
+  return node;
+}
+
+node_t *node_postfix_list_index(arena_t *arena, line_pos_t pos, node_t *child, node_t *listIndex)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(child);
+  ASSERT_NULL(listIndex);
+  node_t *node = base_node_postfix(arena, pos, NP_LIST_AT_INDEX, child, listIndex);
   return node;
 }
 
@@ -1368,7 +1390,7 @@ void print_variables(arena_t *arena, node_variable_store_t *vs, bool showValue, 
 // Expression parsing
 node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
-node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
+node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
@@ -1806,12 +1828,6 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
 
   token_t *unaryStartToken = lex_current(lexer);
 
-  if (lex_current_is(lexer, TT_SINGLE_VALUE_OPERATOR) && unaryStartToken->as.svop >= SVO_COUNT)
-    UNREACHABLE("Invalid single-value-operator-type!");
-
-  if (lex_current_is(lexer, TT_OPERATOR) && unaryStartToken->as.op >= OP_COUNT)
-    UNREACHABLE("Invalid operator-type!");
-
   e_node_unary_type type = NU_COUNT;
 
   if (lex_current_is_specific_operator(lexer, OP_ADD))
@@ -1864,46 +1880,92 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   return node_unary(arena, unaryStartToken->pos, type, child);
 }
 
-// TODO: Rethink, maybe parse it directly inside parse primary.
-node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
   ASSERT_NULL(stackSize);
+  ASSERT_NULL(child);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError || lex_at_end(lexer))
+  if (*isError)
     return NULL;
-
-  node_t *child = try_parse_primary(arena, lexer, stackSize, isError);
-  if (!child || *isError)
-  {
-    *isError = true;
-    return NULL;
-  }
 
   if (lex_at_end(lexer))
     return child;
 
-  token_t *postfixStartToken = lex_current(lexer);
+  node_t *resultNode = child;
 
-  if (lex_current_is(lexer, TT_SINGLE_VALUE_OPERATOR) && postfixStartToken->as.svop >= SVO_COUNT)
-    UNREACHABLE("Invalid single-value-operator-type!");
+  // Allows for parsing multiple postfix operators in a row which allows:
+  // - testList![2]
+  // - [10, 5, 3, 2]![2] = 6
+  while (!lex_at_end(lexer))
+  {
+    token_t *postfixStartToken = lex_current(lexer);
 
-  e_node_postfix_type type = NP_COUNT;
+    if (lex_current_is_specific_single_value_operator(lexer, SVO_EXCLAMATION_MARK))
+      resultNode = node_postfix_faculty(arena, postfixStartToken->pos, resultNode);
+    else if (lex_current_is_specific_paren(lexer, PT_OBRACKET))
+    {
+      if (!lex_can_peek(lexer))
+      {
+        *isError = true;
+        S_ERROR(lex_last_line_pos(lexer), "Expected a list index!!");
+        return NULL;
+      }
 
-  // TODO: Add array access at index with "[INDEX]".
-  if (lex_current_is_specific_single_value_operator(lexer, SVO_EXCLAMATION_MARK))
-    type = NP_FACULTY;
-  else
-    return child;
+      lex_seek(lexer);
 
-  lex_seek(lexer);
+      if (lex_at_end(lexer))
+      {
+        *isError = true;
+        S_ERROR(lex_last_line_pos(lexer), "Expected a list index!!");
+        return NULL;
+      }
 
-  assert(type != NP_COUNT);
+      if (lex_current_is_specific_paren(lexer, PT_CBRACKET))
+      {
+        *isError = true;
+        S_ERROR(lex_current_line_pos(lexer), "Expected a the list index!");
+        return NULL;
+      }
 
-  return node_postfix(arena, postfixStartToken->pos, type, child);
+      (*stackSize)++;
+      node_t *listIndexNode = try_parse_binop(arena, lexer, stackSize, 0, isError);
+      if (!listIndexNode || *isError)
+      {
+        *isError = true;
+        (*stackSize)--;
+        return NULL;
+      }
+      (*stackSize)--;
+
+      if (lex_at_end(lexer))
+      {
+        *isError = true;
+        S_ERROR(lex_last_line_pos(lexer), "Expected a closing bracket!");
+        return NULL;
+      }
+
+      if (lex_current_not_specific_paren(lexer, PT_CBRACKET))
+      {
+        *isError = true;
+        S_ERROR(lex_current_line_pos(lexer), "Expected a closing bracket!");
+        return NULL;
+      }
+
+      resultNode = node_postfix_list_index(arena, postfixStartToken->pos, resultNode, listIndexNode);
+    }
+    else
+      return resultNode;
+
+    ASSERT_NULL(resultNode);
+
+    lex_seek(lexer);
+  }
+
+  return resultNode;
 }
 
 node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1921,26 +1983,31 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
 
   if (!node)
     node = try_parse_paren(arena, lexer, stackSize, isError);
-  if (*isError) // TODO: Rethink! "!node && "
+  if (*isError)
     return NULL;
 
   if (!node)
     node = try_parse_func(arena, lexer, stackSize, isError);
-  if (*isError) // TODO: Rethink! "!node && "
+  if (*isError)
     return NULL;
 
   if (!node)
     node = try_parse_unary(arena, lexer, stackSize, isError);
-  if (*isError) // TODO: Rethink! "!node && "
+  if (*isError)
     return NULL;
 
   if (!node)
     node = try_parse_list(arena, lexer, stackSize, isError);
-  if (*isError) // TODO: Rethink! "!node && "
+  if (*isError)
     return NULL;
 
   if (!node)
     node = try_parse_constant(arena, lexer);
+
+  if (node)
+    node = try_parse_postfix(arena, lexer, stackSize, node, isError);
+  if (*isError)
+    return NULL;
 
   if (!node)
   {
@@ -1962,9 +2029,7 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
   if (*isError || lex_at_end(lexer))
     return NULL;
 
-  // TODO: Rethink!
-  // node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
-  node_t *lhs = try_parse_postfix(arena, lexer, stackSize, isError);
+  node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
   if (!lhs || *isError)
   {
     *isError = true;
@@ -2633,20 +2698,31 @@ double64_t constant_value_to_floating_point_num(constant_value_t constant, e_con
 typedef enum
 {
   COE_OK,
+  COE_ERROR_HANDLED_IN_LIST_FUNC,
   COE_INVALID_TYPE,
   COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE,
   COE_DIV_BY_ZERO,
   COE_LISTS_NOT_EQUAL_LENGTH,
+  COE_FACULTY_VALUE_MUST_BE_AN_INTEGER,
   COE_FACULTY_NOT_POSSIBLE_WITH_VALUE_SMALLER_ZERO,
   COE_FACULTY_NUMBER_OVERFLOW,
+  COE_LIST_INDEX_OPERATION_ONLY_POSSIBLE_ON_LISTS,
+  COE_LIST_INDEX_MUST_BE_AN_INTEGER,
+  COE_LIST_INDEX_MUST_BE_GREATER_THAN_ZERO,
+  COE_LIST_INDEX_OUT_OF_BOUNDS,
 } e_constant_operator_op_err_type;
 
-// TODO: Maybe improve error-messages with additional data like names!
+bool is_constant_operator_op_err_code_error(e_constant_operator_op_err_type error)
+{
+  return error != COE_OK;
+}
+
 void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e_constant_operator_op_err_type error)
 {
   switch (error)
   {
   case COE_OK:
+  case COE_ERROR_HANDLED_IN_LIST_FUNC:
     // No error.
     break;
   case COE_INVALID_TYPE:
@@ -2662,11 +2738,26 @@ void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e
   case COE_LISTS_NOT_EQUAL_LENGTH:
     E_ERROR(rPos, "Both lists must be of equal length!");
     break;
+  case COE_FACULTY_VALUE_MUST_BE_AN_INTEGER:
+    E_ERROR(lPos, "Faculty only possible on integer values/lists!");
+    break;
   case COE_FACULTY_NOT_POSSIBLE_WITH_VALUE_SMALLER_ZERO:
     E_ERROR(lPos, "Faculty of negativ numbers doesn't exist!");
     break;
   case COE_FACULTY_NUMBER_OVERFLOW:
     E_ERROR_EX(lPos, "Integer-Overflow! Maximum value for faculty-calculations with this datatype is %llu (20!).", ULLONG_MAX);
+    break;
+  case COE_LIST_INDEX_OPERATION_ONLY_POSSIBLE_ON_LISTS:
+    E_ERROR(lPos, "List-Index only possible on lists!");
+    break;
+  case COE_LIST_INDEX_MUST_BE_AN_INTEGER:
+    E_ERROR(rPos, "List-Index must be a positiv integer!");
+    break;
+  case COE_LIST_INDEX_MUST_BE_GREATER_THAN_ZERO:
+    E_ERROR(rPos, "The list-index can't be smaller than zero!");
+    break;
+  case COE_LIST_INDEX_OUT_OF_BOUNDS:
+    E_ERROR(rPos, "List-Index was out of bounds!");
     break;
   default:
     UNREACHABLE("Invalid constant-operator-op-err-type!");
@@ -2696,16 +2787,16 @@ constant_value_t constant_value_list_operator(arena_t *arena, line_pos_t operato
     assert(currNode && currNode->type == NT_CONSTANT && currNode->as.constant.type == CN_VALUE);
     constant_value_t currConst = currNode->as.constant.as.value;
     // Only numbers are allowed in lists.
-    if (!const_val_type_is_number(currConst.type))
-    {
-      *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-      return constant_value_integer(0);
-    }
+    assert(const_val_type_is_number(currConst.type));
 
     // Result
     constant_value_t resultConst = operatorFunc(arena, operatorPos, currConst, error);
     if (*error != COE_OK)
+    {
+      handle_constant_operator_op_error_codes(currNode->pos, currNode->pos, *error);
+      *error = COE_ERROR_HANDLED_IN_LIST_FUNC;
       return constant_value_integer(0);
+    }
 
     list_const_val_append(arena, &resultList, node_constant(arena, operatorPos, base_node_constant(resultConst)));
   }
@@ -2746,27 +2837,23 @@ constant_value_t constant_value_list_sum_operator(arena_t *arena, line_pos_t ope
     assert(lCurrNode && lCurrNode->type == NT_CONSTANT && lCurrNode->as.constant.type == CN_VALUE);
     constant_value_t leftConst = lCurrNode->as.constant.as.value;
     // Only numbers are allowed in lists.
-    if (!const_val_type_is_number(leftConst.type))
-    {
-      *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-      return constant_value_integer(0);
-    }
+    assert(const_val_type_is_number(leftConst.type));
 
     // Right
     node_t *rCurrNode = list_const_val_at(rightList, i);
     assert(rCurrNode && rCurrNode->type == NT_CONSTANT && rCurrNode->as.constant.type == CN_VALUE);
     constant_value_t rightConst = rCurrNode->as.constant.as.value;
     // Only numbers are allowed in lists.
-    if (!const_val_type_is_number(rightConst.type))
-    {
-      *error = COE_INVALID_TYPE;
-      return constant_value_integer(0);
-    }
+    assert(const_val_type_is_number(rightConst.type));
 
     // Result
     constant_value_t resultConst = operatorFunc(arena, operatorPos, leftConst, rightConst, error);
     if (*error != COE_OK)
+    {
+      handle_constant_operator_op_error_codes(lCurrNode->pos, rCurrNode->pos, *error);
+      *error = COE_ERROR_HANDLED_IN_LIST_FUNC;
       return constant_value_integer(0);
+    }
 
     list_const_val_append(arena, &resultList, node_constant(arena, operatorPos, base_node_constant(resultConst)));
   }
@@ -2849,11 +2936,56 @@ constant_value_t constant_value_faculty(arena_t *arena, line_pos_t operatorPos, 
   case CVT_BOOLEAN:
   case CVT_FLOAT:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    *error = COE_FACULTY_VALUE_MUST_BE_AN_INTEGER;
     return constant_value_integer(0);
   }
   case CVT_LIST:
     return constant_value_list_operator(arena, operatorPos, value, constant_value_faculty, error);
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+}
+
+constant_value_t constant_value_list_at_index(constant_value_t value, constant_value_t listIndex, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(error);
+  *error = COE_OK;
+  switch (value.type)
+  {
+  case CVT_BOOLEAN:
+  case CVT_INTEGER:
+  case CVT_FLOAT:
+  {
+    *error = COE_LIST_INDEX_OPERATION_ONLY_POSSIBLE_ON_LISTS;
+    return constant_value_integer(0);
+  }
+  case CVT_LIST:
+  {
+    if (listIndex.type != CVT_INTEGER)
+    {
+      *error = COE_LIST_INDEX_MUST_BE_AN_INTEGER;
+      return constant_value_integer(0);
+    }
+    list_constant_value_t *list = &value.as.list;
+    assert(!list_const_val_empty(list));
+    int64_t indexVal = listIndex.as.integerValue;
+    if (indexVal < 0)
+    {
+      *error = COE_LIST_INDEX_MUST_BE_GREATER_THAN_ZERO;
+      return constant_value_integer(0);
+    }
+    size_t index = (size_t)indexVal;
+    if (index >= list->count)
+    {
+      *error = COE_LIST_INDEX_OUT_OF_BOUNDS;
+      return constant_value_integer(0);
+    }
+    node_t *currNode = list_const_val_at(list, index);
+    assert(currNode && currNode->type == NT_CONSTANT && currNode->as.constant.type == CN_VALUE);
+    constant_value_t result = currNode->as.constant.as.value;
+    return result;
+  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3751,7 +3883,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case NU_PLUS:
   {
     constant_value_t result = constant_value_unary_plus(arena, pos, valueConst, &error);
-    if (error)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(pos, child->pos, error);
       return NULL;
@@ -3761,7 +3893,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case NU_MINUS:
   {
     constant_value_t result = constant_value_unary_minus(arena, pos, valueConst, &error);
-    if (error)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(pos, child->pos, error);
       return NULL;
@@ -3771,7 +3903,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case NU_BOOL_NOT:
   {
     constant_value_t result = constant_value_bool_not(valueConst, &error);
-    if (error)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(child->pos, child->pos, error);
       return NULL;
@@ -3781,7 +3913,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case NU_BIT_NOT:
   {
     constant_value_t result = constant_value_bit_not(arena, pos, valueConst, &error);
-    if (error)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(child->pos, child->pos, error);
       return NULL;
@@ -3791,39 +3923,6 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case NU_COUNT:
   default:
     UNREACHABLE("Invalid node-unary-type!");
-  }
-}
-
-node_t *ast_eval_postfix(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, node_t *child, e_node_postfix_type type, vs_call_stack_t *callStack)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(vs);
-  ASSERT_NULL(child);
-  ASSERT_NULL(callStack);
-
-  bool isError = false;
-
-  constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
-  if (isError)
-    return NULL;
-
-  e_constant_operator_op_err_type error = COE_OK;
-
-  switch (type)
-  {
-  case NP_FACULTY:
-  {
-    constant_value_t result = constant_value_faculty(arena, pos, valueConst, &error);
-    if (error)
-    {
-      handle_constant_operator_op_error_codes(pos, child->pos, error);
-      return NULL;
-    }
-    return node_constant(arena, child->pos, base_node_constant(result));
-  }
-  case NP_COUNT:
-  default:
-    UNREACHABLE("Invalid node-postfix-type!");
   }
 }
 
@@ -3852,7 +3951,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_ADD:
   {
     constant_value_t result = constant_value_add(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3862,7 +3961,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_SUB:
   {
     constant_value_t result = constant_value_sub(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3872,7 +3971,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_MUL:
   {
     constant_value_t result = constant_value_mul(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3882,7 +3981,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_DIV:
   {
     constant_value_t result = constant_value_div(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3892,7 +3991,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_MOD:
   {
     constant_value_t result = constant_value_mod(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3902,7 +4001,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_POW:
   {
     constant_value_t result = constant_value_pow(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3912,7 +4011,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_SMALLER_THAN:
   {
     constant_value_t result = constant_value_smaller_than(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3922,7 +4021,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIGGER_THAN:
   {
     constant_value_t result = constant_value_bigger_than(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3932,7 +4031,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_EQUALS_EQUALS:
   {
     constant_value_t result = constant_value_equals_equals(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3942,7 +4041,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_NOT_EQUALS:
   {
     constant_value_t result = constant_value_not_equals(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3952,7 +4051,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_SMALLER_THAN_OR_EQUALS:
   {
     constant_value_t result = constant_value_smaller_than_or_equals(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3962,7 +4061,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIGGER_THAN_OR_EQUALS:
   {
     constant_value_t result = constant_value_bigger_than_or_equals(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3972,7 +4071,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_AND_AND:
   {
     constant_value_t result = constant_value_and_and(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3982,7 +4081,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_OR_OR:
   {
     constant_value_t result = constant_value_or_or(leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -3992,7 +4091,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIT_AND:
   {
     constant_value_t result = constant_value_bit_and(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -4002,7 +4101,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIT_OR:
   {
     constant_value_t result = constant_value_bit_or(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -4012,7 +4111,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIT_XOR:
   {
     constant_value_t result = constant_value_bit_xor(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -4022,7 +4121,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIT_LEFT_SHIFT:
   {
     constant_value_t result = constant_value_bit_left_shift(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -4032,7 +4131,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   case OP_BIT_RIGHT_SHIFT:
   {
     constant_value_t result = constant_value_bit_right_shift(arena, pos, leftConst, rightConst, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
@@ -4065,12 +4164,8 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
     constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, isError);
     if (*isError)
       return NULL;
-    if (!const_val_type_is_number(currConstVal.type))
-    {
-      *isError = true;
-      E_ERROR(currNode->pos, "Only numbers are allowed inside lists!");
-      return NULL;
-    }
+    // Only numbers allowed in lists.
+    assert(const_val_type_is_number(currConstVal.type));
     if (i == 0)
     {
       result = currConstVal;
@@ -4078,7 +4173,7 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
       continue;
     }
     result = operatorFunc(arena, pos, result, currConstVal, &error);
-    if (error != COE_OK)
+    if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lastPos, currNode->pos, error);
       return NULL;
@@ -4779,7 +4874,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       return NULL;
     if (constValue1.type != CVT_INTEGER)
     {
-      E_ERROR_EX(arg1->pos, "Function %s() expects the first argument 'n' to be an integer!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(arg1->pos, "Function %s() expects the first argument to be an integer!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
@@ -4788,9 +4883,10 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
     if (isError)
       return NULL;
+    // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValue2.type))
     {
-      E_ERROR_EX(arg2->pos, "Function %s() expects the second argument 'x' to be a number!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(arg2->pos, "Function %s() expects the second argument to be a number!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     list_constant_value_t resultList = {0};
@@ -4866,7 +4962,50 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
     if (!child)
       return NULL;
 
-    return ast_eval_postfix(arena, vs, expr->pos, child, postfix->type, callStack);
+    constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
+    if (isError)
+      return NULL;
+
+    e_constant_operator_op_err_type error = COE_OK;
+
+    switch (postfix->type)
+    {
+    case NP_FACULTY:
+    {
+      constant_value_t result = constant_value_faculty(arena, child->pos, valueConst, &error);
+      if (is_constant_operator_op_err_code_error(error))
+      {
+        handle_constant_operator_op_error_codes(child->pos, child->pos, error);
+        return NULL;
+      }
+
+      return node_constant(arena, child->pos, base_node_constant(result));
+    }
+    case NP_LIST_AT_INDEX:
+    {
+      ASSERT_NULL(postfix->listIndex);
+
+      node_t *listIndex = ast_eval_ex(arena, vs, postfix->listIndex, callStack);
+      if (!listIndex)
+        return NULL;
+
+      constant_value_t listIndexConst = node_constant_to_value(arena, vs, listIndex, callStack, &isError);
+      if (isError)
+        return NULL;
+
+      constant_value_t result = constant_value_list_at_index(valueConst, listIndexConst, &error);
+      if (error)
+      {
+        handle_constant_operator_op_error_codes(child->pos, listIndex->pos, error);
+        return NULL;
+      }
+
+      return node_constant(arena, child->pos, base_node_constant(result));
+    }
+    case NP_COUNT:
+    default:
+      UNREACHABLE("Invalid node-postfix-type!");
+    }
   }
   case NT_BINOP:
   {
@@ -4900,7 +5039,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       node_variable_t *funcVar = vs_find_variable_ex(vs, funcName, NULL, FVM_FUNC);
       if (!funcVar)
       {
-        E_ERROR_SS(expr->pos, "Variable '" SS_FMT "' not found!", funcName);
+        E_ERROR_SS(expr->pos, "Function '" SS_FMT "' not found!", funcName);
         return NULL;
       }
 
@@ -5152,45 +5291,72 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
   {
     node_postfix_t *postfixNode = &node->as.postfix;
     node_t *child = postfixNode->child;
-
+    ASSERT_NULL(child);
     if (postfixNode->type >= NP_COUNT)
       UNREACHABLE("Invalid node-postfix-type!");
-
     _PRINT_DEPTH_SPACES(indented, depth);
     print_postfix_type_name(postfixNode->type);
     printf("(");
     bool isChildConst = node_is_const(vs, child, callStack);
-    if (indented && !isChildConst)
-      printf("\n");
-    print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
-    if (indented && !isChildConst)
-      printf("\n");
+    switch (postfixNode->type)
+    {
+    case NP_FACULTY:
+    {
+      if (indented && !isChildConst)
+        printf("\n");
+      print_node_ex(arena, vs, child, indented, !isChildConst ? depth + 1 : 0, callStack);
+      if (indented && !isChildConst)
+        printf("\n");
+    }
+    break;
+    case NP_LIST_AT_INDEX:
+    {
+      isChildConst = false;
+      node_t *listIndex = postfixNode->listIndex;
+      ASSERT_NULL(listIndex);
+      if (indented)
+        printf("\n");
+      print_node_ex(arena, vs, child, indented, depth + 1, callStack);
+      printf(",%s", indented ? "\n" : " ");
+      print_node_ex(arena, vs, listIndex, indented, depth + 1, callStack);
+      if (indented)
+        printf("\n");
+    }
+    break;
+    case NP_COUNT:
+    default:
+      UNREACHABLE("Invalid node-postfix-type!");
+    }
     _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
     printf(")");
   }
   break;
   case NT_CONSTANT:
   {
+    node_const_t *constantNode = &node->as.constant;
+
     _PRINT_DEPTH_SPACES(indented, depth);
 
-    switch (node->as.constant.type)
+    switch (constantNode->type)
     {
     case CN_VALUE:
     {
-      switch (node->as.constant.as.value.type)
+      constant_value_t *constValue = &constantNode->as.value;
+
+      switch (constValue->type)
       {
       case CVT_BOOLEAN:
-        printf("\033[33m%s\033[0m", bool_cstr(node->as.constant.as.value.as.boolean));
+        printf("\033[33m%s\033[0m", bool_cstr(constValue->as.boolean));
         break;
       case CVT_INTEGER:
-        printf("\033[33m" INTEGER_PRINT_FORMAT "\033[0m", node->as.constant.as.value.as.integerValue);
+        printf("\033[33m" INTEGER_PRINT_FORMAT "\033[0m", constValue->as.integerValue);
         break;
       case CVT_FLOAT:
-        printf("\033[33m" FLOAT_PRINT_FORMAT "\033[0m", node->as.constant.as.value.as.floatValue);
+        printf("\033[33m" FLOAT_PRINT_FORMAT "\033[0m", constValue->as.floatValue);
         break;
       case CVT_LIST:
       {
-        list_constant_value_t *listValue = &node->as.constant.as.value.as.list;
+        list_constant_value_t *listValue = &constValue->as.list;
         printf("[");
         if (indented)
           printf("\n");
@@ -5216,7 +5382,7 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
     break;
     case CN_BUILDIN_CONST:
     {
-      e_math_constant_type mc = node->as.constant.as.buildinConstant;
+      e_math_constant_type mc = constantNode->as.buildinConstant;
       if (mc == MC_INVALID)
         UNREACHABLE("Invalid math-constant-type!");
 
@@ -5225,20 +5391,20 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
     break;
     case CN_VARIABLE:
     {
-      node_variable_t *variable = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack);
+      node_variable_t *variable = vs_find_variable_func_arg(vs, &constantNode->as.variableName, callStack);
 
       if (variable)
       {
-        printf("\033[34m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
+        printf("\033[34m" SS_FMT "\033[0m", SS_ARG(&constantNode->as.variableName));
       }
       else
       {
-        variable = vs_find_variable_ex(vs, &node->as.constant.as.variableName, NULL, FVM_CONST);
+        variable = vs_find_variable_ex(vs, &constantNode->as.variableName, NULL, FVM_CONST);
 
         // Function argument.
         if (variable)
         {
-          printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
+          printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&constantNode->as.variableName));
 
           if (!vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, &variable->as.varDef.name))
           {
@@ -5260,7 +5426,7 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
       // Normal variable
       if (!variable)
       {
-        printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&node->as.constant.as.variableName));
+        printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&constantNode->as.variableName));
         printf(" -> \033[31m[Variable Not Found]\033[0m");
       }
     }
@@ -5309,17 +5475,19 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
     break;
     case FN_VARIABLE:
     {
-      printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&funcNode->as.variableName));
+      string_slice_t *funcName = &funcNode->as.variableName;
 
-      if (!vs_variable_name_exists_ex(vs, &funcNode->as.variableName, NULL, FVM_FUNC))
+      printf("\033[35m" SS_FMT "\033[0m", SS_ARG(funcName));
+
+      if (!vs_variable_name_exists_ex(vs, funcName, NULL, FVM_FUNC))
       {
         printf("(...) -> \033[31m[Function Not Found]\033[0m");
         isError = true;
         break;
       }
 
-      if (!vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_VAR, &funcNode->as.variableName) ||
-          !vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_DEF_VAR, &funcNode->as.variableName))
+      if (!vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_VAR, funcName) ||
+          !vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_DEF_VAR, funcName))
       {
         printf("(...) -> \033[31m[Recursion Detected]\033[0m");
         isError = true;
