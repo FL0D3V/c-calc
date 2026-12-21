@@ -460,12 +460,13 @@ typedef enum
   FT_MINL,
   FT_MAXL,
   FT_RANGEL,
+  FT_COUNTL,
 
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 30, "Amount of function-types has changed!");
+static_assert(FT_COUNT == 31, "Amount of function-types has changed!");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -504,6 +505,7 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     [FT_MINL] = "minl",
     [FT_MAXL] = "maxl",
     [FT_RANGEL] = "rangel",
+    [FT_COUNTL] = "countl",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
@@ -543,6 +545,7 @@ const char *functionTypeNames[FT_COUNT] = {
     [FT_MINL] = "List-Min",
     [FT_MAXL] = "List-Max",
     [FT_RANGEL] = "List-Range",
+    [FT_COUNTL] = "List-Count",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
@@ -583,6 +586,7 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_MINL] = "Returns the smallest value inside the given list x.",
     [FT_MAXL] = "Returns the biggest value inside the given list x.",
     [FT_RANGEL] = "Returns a list of length n with all values set to x.",
+    [FT_COUNTL] = "Returns the count of items in the given list x.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)

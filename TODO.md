@@ -69,6 +69,12 @@ All planned operators.
 - [X] '<<': Bitwise left-shift the first number by the second. Returns a number.
 - [X] '>>': Bitwise right-shift the first number by the second. Returns a number.
 
+### Keywords
+
+- [ ] 'as': Could be used for casting a type to another. Could be a right associative operator. Example: "10.256 as int = 10", or "10 as float = 10.0"
+- [ ] 'int'/'i64': Could be used for casting a type to another.
+- [ ] 'float'/'f64': Could be used for casting a type to another.
+
 ## Standard Math-Functions
 
 All planned functions. Some might need reconsiderations before implementation.
@@ -103,6 +109,7 @@ All planned functions. Some might need reconsiderations before implementation.
 - [X] minl(x): Returns the smallest value inside the given list x.
 - [X] maxl(x): Returns the biggest value inside the given list x.
 - [X] rangel(n, x): Returns a list of length n with all values set to x.
+- [X] countl(x): Returns the count of items in the given list x.
 - [ ] Example: integral(a, b, x => f(x)): Returns the ranged integral from a to b.
 - [ ] Example: maxr(a, b, x => f(x)): Returns the maximum between a and b.
 - [ ] Example: minr(a, b, x => f(x)): Returns the minimum between a and b.
