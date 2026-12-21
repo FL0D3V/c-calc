@@ -745,7 +745,7 @@ const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_COMMA] = ",",
     [CLT_EQUALS] = "=",
     [CLT_POINT] = ".",
-    [CLT_COLON] = "!",
+    [CLT_COLON] = ":",
     [CLT_QUESTION_MARK] = "?",
 };
 

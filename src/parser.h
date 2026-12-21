@@ -45,6 +45,7 @@ typedef enum
   NT_EXPR_HEADER,
   NT_UNARY,
   NT_POSTFIX,
+  NT_TERNARY,
   NT_CONSTANT,
   NT_BINOP,
   NT_FUNCTION,
@@ -53,12 +54,13 @@ typedef enum
   NT_COUNT
 } e_node_type;
 
-static_assert(NT_COUNT == 7, "Amount of node-types has changed!");
+static_assert(NT_COUNT == 8, "Amount of node-types has changed!");
 
 const char *nodeTypeNames[NT_COUNT] = {
     [NT_EXPR_HEADER] = "header",
     [NT_UNARY] = "unary",
     [NT_POSTFIX] = "postfix",
+    [NT_TERNARY] = "ternary",
     [NT_CONSTANT] = "constant",
     [NT_BINOP] = "operator",
     [NT_FUNCTION] = "function",
@@ -104,6 +106,7 @@ typedef union
 {
   e_function_type buildinFunc;
   string_slice_t variableName;
+  // TODO: Maybe add a third type for lambda functions.
 } u_func_node_as;
 
 typedef enum
@@ -212,7 +215,9 @@ typedef union
   int64_t integerValue;  // TODO: Maybe implement big-number
   double64_t floatValue; // TODO: Maybe implement big-number
   list_constant_value_t list;
+  // TODO: Add these constant value types:
   // - Matrix -> mat_new([2, 3], [1, 2, 3, 4, 5, 6]) or mat_new(2, 3, [1, 2, 3, 4, 5, 6]) -> range & values
+  // - Lambda-Function -> Example: "x => 10 + x ^ 2"
   // - ...
 } u_constant_value_as;
 
@@ -395,6 +400,13 @@ typedef struct
 
 typedef struct
 {
+  node_t *statement;
+  node_t *leftBranch;
+  node_t *rightBranch;
+} node_ternary_t;
+
+typedef struct
+{
   string_view_t input;
   node_t *child;
 } node_expression_header_t;
@@ -405,6 +417,7 @@ typedef union
   node_const_t constant;
   node_unary_t unary;
   node_postfix_t postfix;
+  node_ternary_t ternary;
   node_binop_t binop;
   node_paren_t paren;
   node_func_t func;
@@ -489,6 +502,23 @@ node_t *node_postfix_list_index(arena_t *arena, line_pos_t pos, node_t *child, n
   ASSERT_NULL(child);
   ASSERT_NULL(listIndex);
   node_t *node = base_node_postfix(arena, pos, NP_LIST_AT_INDEX, child, listIndex);
+  return node;
+}
+
+node_t *node_ternary(arena_t *arena, line_pos_t pos, node_t *statement, node_t *leftBranch, node_t *rightBranch)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(statement);
+  ASSERT_NULL(leftBranch);
+  ASSERT_NULL(rightBranch);
+  node_t *node = base_node(arena, pos, NT_TERNARY);
+  if (!node)
+    return NULL;
+  node->as.ternary = (node_ternary_t){
+      .statement = statement,
+      .leftBranch = leftBranch,
+      .rightBranch = rightBranch,
+  };
   return node;
 }
 
@@ -1391,7 +1421,7 @@ void print_variables(arena_t *arena, node_variable_store_t *vs, bool showValue, 
 node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
-node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
+node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError);
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
@@ -1971,12 +2001,12 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
 
 // TODO: Implement!
 // Example: (10 > 5) ? (10 - 5) : (5 + 5)
-node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError)
+node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
   ASSERT_NULL(stackSize);
-  ASSERT_NULL(child);
+  ASSERT_NULL(statement);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
@@ -1984,16 +2014,32 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
     return NULL;
 
   if (lex_at_end(lexer))
-    return child;
+    return statement;
 
   token_t *ternaryStartToken = lex_current(lexer);
 
   if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-    return child;
+    return statement;
+
+  if (!lex_can_peek(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
+    return NULL;
+  }
+
+  lex_seek(lexer);
+
+  if (lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
+    return NULL;
+  }
 
   ++(*stackSize);
   node_t *lBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
-  if (!child || *isError)
+  if (!lBranchNode || *isError)
   {
     *isError = true;
     --(*stackSize);
@@ -2026,7 +2072,7 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
 
   ++(*stackSize);
   node_t *rBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
-  if (!child || *isError)
+  if (!rBranchNode || *isError)
   {
     *isError = true;
     --(*stackSize);
@@ -2034,11 +2080,9 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
   --(*stackSize);
 
-  lex_seek(lexer);
+  // No seek because try_parse_primary() seeks internally already to the next token.
 
-  // TODO: Implement!
-  // node_ternary(arena, ternaryStartToken->pos, child, lBranchNode, rBranchNode);
-  return NULL;
+  return node_ternary(arena, ternaryStartToken->pos, statement, lBranchNode, rBranchNode);
 }
 
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -2343,6 +2387,11 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
 
   if (!node)
     node = try_parse_constant(arena, lexer);
+
+  if (node)
+    node = try_parse_ternary(arena, lexer, stackSize, node, isError);
+  if (*isError)
+    return NULL;
 
   if (node)
     node = try_parse_postfix(arena, lexer, stackSize, node, isError);
@@ -5109,6 +5158,51 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       UNREACHABLE("Invalid node-postfix-type!");
     }
   }
+  case NT_TERNARY:
+  {
+    node_ternary_t *ternary = &expr->as.ternary;
+
+    ASSERT_NULL(ternary->statement);
+    ASSERT_NULL(ternary->leftBranch);
+    ASSERT_NULL(ternary->rightBranch);
+
+    node_t *statementNode = ast_eval_ex(arena, vs, ternary->statement, callStack);
+    if (!statementNode)
+      return NULL;
+
+    constant_value_t statementConst = node_constant_to_value(arena, vs, statementNode, callStack, &isError);
+    if (isError)
+      return NULL;
+
+    if (statementConst.type != CVT_BOOLEAN)
+    {
+      E_ERROR(statementNode->pos, "Invalid type! Expected a boolean value as a ternary operator statement.");
+      return NULL;
+    }
+
+    node_t *lBranchNode = ast_eval_ex(arena, vs, ternary->leftBranch, callStack);
+    if (!lBranchNode)
+      return NULL;
+
+    constant_value_t lBranchConst = node_constant_to_value(arena, vs, lBranchNode, callStack, &isError);
+    if (isError)
+      return NULL;
+
+    node_t *rBranchNode = ast_eval_ex(arena, vs, ternary->rightBranch, callStack);
+    if (!rBranchNode)
+      return NULL;
+
+    constant_value_t rBranchConst = node_constant_to_value(arena, vs, rBranchNode, callStack, &isError);
+    if (isError)
+      return NULL;
+
+    bool statement = statementConst.as.boolean;
+    constant_value_t result = statement ? lBranchConst : rBranchConst;
+
+    // TOOD: Also maybe check for equal return types for both branches.
+    // TODO: Rethink pos here!
+    return node_constant(arena, statementNode->pos, base_node_constant(result));
+  }
   case NT_BINOP:
   {
     node_binop_t *binop = &expr->as.binop;
@@ -5433,6 +5527,29 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
     printf(")");
   }
   break;
+  case NT_TERNARY:
+  {
+    node_ternary_t *ternary = &node->as.ternary;
+
+    ASSERT_NULL(ternary->statement);
+    ASSERT_NULL(ternary->leftBranch);
+    ASSERT_NULL(ternary->rightBranch);
+
+    _PRINT_DEPTH_SPACES(indented, depth);
+    printf("%s(", nodeTypeNames[node->type]);
+    if (indented)
+      printf("\n");
+    print_node_ex(arena, vs, ternary->statement, indented, depth + 1, callStack);
+    printf(",%s", indented ? "\n" : " ");
+    print_node_ex(arena, vs, ternary->leftBranch, indented, depth + 1, callStack);
+    printf(",%s", indented ? "\n" : " ");
+    print_node_ex(arena, vs, ternary->rightBranch, indented, depth + 1, callStack);
+    if (indented)
+      printf("\n");
+    _PRINT_DEPTH_SPACES(indented, depth);
+    printf(")");
+  }
+  break;
   case NT_CONSTANT:
   {
     node_const_t *constantNode = &node->as.constant;
@@ -5541,16 +5658,21 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
   break;
   case NT_BINOP:
   {
-    if (node->as.binop.type >= OP_COUNT)
+    node_binop_t *binop = &node->as.binop;
+
+    ASSERT_NULL(binop->lhs);
+    ASSERT_NULL(binop->rhs);
+
+    if (binop->type >= OP_COUNT)
       UNREACHABLE("Invalid operator-type!");
 
     _PRINT_DEPTH_SPACES(indented, depth);
-    printf("%s(", operatorTypeNames[node->as.binop.type]);
+    printf("%s(", operatorTypeNames[binop->type]);
     if (indented)
       printf("\n");
-    print_node_ex(arena, vs, node->as.binop.lhs, indented, depth + 1, callStack);
+    print_node_ex(arena, vs, binop->lhs, indented, depth + 1, callStack);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(arena, vs, node->as.binop.rhs, indented, depth + 1, callStack);
+    print_node_ex(arena, vs, binop->rhs, indented, depth + 1, callStack);
     if (indented)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, depth);
