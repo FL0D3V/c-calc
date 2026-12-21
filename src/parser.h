@@ -1391,6 +1391,7 @@ void print_variables(arena_t *arena, node_variable_store_t *vs, bool showValue, 
 node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
+node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
@@ -1968,118 +1969,76 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   return resultNode;
 }
 
-node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+// TODO: Implement!
+// Example: (10 > 5) ? (10 - 5) : (5 + 5)
+node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
   ASSERT_NULL(stackSize);
+  ASSERT_NULL(child);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
-  if (*isError || lex_at_end(lexer))
-    return NULL;
-
-  node_t *node = NULL;
-
-  if (!node)
-    node = try_parse_paren(arena, lexer, stackSize, isError);
   if (*isError)
     return NULL;
 
-  if (!node)
-    node = try_parse_func(arena, lexer, stackSize, isError);
-  if (*isError)
-    return NULL;
+  if (lex_at_end(lexer))
+    return child;
 
-  if (!node)
-    node = try_parse_unary(arena, lexer, stackSize, isError);
-  if (*isError)
-    return NULL;
+  token_t *ternaryStartToken = lex_current(lexer);
 
-  if (!node)
-    node = try_parse_list(arena, lexer, stackSize, isError);
-  if (*isError)
-    return NULL;
+  if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
+    return child;
 
-  if (!node)
-    node = try_parse_constant(arena, lexer);
-
-  if (node)
-    node = try_parse_postfix(arena, lexer, stackSize, node, isError);
-  if (*isError)
-    return NULL;
-
-  if (!node)
+  ++(*stackSize);
+  node_t *lBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
+  if (!child || *isError)
   {
     *isError = true;
-    S_ERROR_SV(lex_current_line_pos(lexer), "Expected an expression but got: '" SV_FMT "'", &lex_current(lexer)->in);
-  }
-
-  return node;
-}
-
-node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  ASSERT_NULL(stackSize);
-  ASSERT_NULL(isError);
-  assert(lex_is_valid(lexer));
-
-  if (*isError || lex_at_end(lexer))
+    --(*stackSize);
     return NULL;
+  }
+  --(*stackSize);
 
-  node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
-  if (!lhs || *isError)
+  if (lex_at_end(lexer) || lex_current_not_specific_literal(lexer, CLT_COLON))
   {
     *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a colon!");
     return NULL;
   }
 
-  while (!lex_at_end(lexer))
+  if (!lex_can_peek(lexer))
   {
-    token_t *opTok = lex_current(lexer);
-
-    if (lex_current_not(lexer, TT_OPERATOR))
-    {
-      // The specific primary function should handle that token
-      if (*stackSize != 0)
-        break;
-
-      *isError = true;
-      S_ERROR_SV(lex_current_line_pos(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
-      return NULL;
-    }
-
-    e_operator_type opType = opTok->as.op;
-
-    if (operatorPrecedence[opType] < minPrecedence)
-      break;
-
-    lex_seek(lexer);
-
-    if (lex_at_end(lexer))
-    {
-      *isError = true;
-      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
-      return NULL;
-    }
-
-    node_t *rhs = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
-    if (!rhs || *isError)
-    {
-      if (!*isError)
-      {
-        *isError = true;
-        S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
-      }
-      return NULL;
-    }
-
-    lhs = node_binop(arena, opTok->pos, opType, lhs, rhs);
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a second ternary branch expression!");
+    return NULL;
   }
 
-  return lhs;
+  lex_seek(lexer);
+
+  if (lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a second ternary branch expression!");
+    return NULL;
+  }
+
+  ++(*stackSize);
+  node_t *rBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
+  if (!child || *isError)
+  {
+    *isError = true;
+    --(*stackSize);
+    return NULL;
+  }
+  --(*stackSize);
+
+  lex_seek(lexer);
+
+  // TODO: Implement!
+  // node_ternary(arena, ternaryStartToken->pos, child, lBranchNode, rBranchNode);
+  return NULL;
 }
 
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -2347,6 +2306,120 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
   lex_seek(lexer);
 
   return node_constant(arena, oBracketTok->pos, node_constant_list(listConstValue));
+}
+
+node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(lexer);
+  ASSERT_NULL(stackSize);
+  ASSERT_NULL(isError);
+  assert(lex_is_valid(lexer));
+
+  if (*isError || lex_at_end(lexer))
+    return NULL;
+
+  node_t *node = NULL;
+
+  if (!node)
+    node = try_parse_paren(arena, lexer, stackSize, isError);
+  if (*isError)
+    return NULL;
+
+  if (!node)
+    node = try_parse_func(arena, lexer, stackSize, isError);
+  if (*isError)
+    return NULL;
+
+  if (!node)
+    node = try_parse_unary(arena, lexer, stackSize, isError);
+  if (*isError)
+    return NULL;
+
+  if (!node)
+    node = try_parse_list(arena, lexer, stackSize, isError);
+  if (*isError)
+    return NULL;
+
+  if (!node)
+    node = try_parse_constant(arena, lexer);
+
+  if (node)
+    node = try_parse_postfix(arena, lexer, stackSize, node, isError);
+  if (*isError)
+    return NULL;
+
+  if (!node)
+  {
+    *isError = true;
+    S_ERROR_SV(lex_current_line_pos(lexer), "Expected an expression but got: '" SV_FMT "'", &lex_current(lexer)->in);
+  }
+
+  return node;
+}
+
+node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(lexer);
+  ASSERT_NULL(stackSize);
+  ASSERT_NULL(isError);
+  assert(lex_is_valid(lexer));
+
+  if (*isError || lex_at_end(lexer))
+    return NULL;
+
+  node_t *lhs = try_parse_primary(arena, lexer, stackSize, isError);
+  if (!lhs || *isError)
+  {
+    *isError = true;
+    return NULL;
+  }
+
+  while (!lex_at_end(lexer))
+  {
+    token_t *opTok = lex_current(lexer);
+
+    if (lex_current_not(lexer, TT_OPERATOR))
+    {
+      // The specific primary function should handle that token
+      if (*stackSize != 0)
+        break;
+
+      *isError = true;
+      S_ERROR_SV(lex_current_line_pos(lexer), "Expected an operator but got '" SV_FMT "'!", &opTok->in);
+      return NULL;
+    }
+
+    e_operator_type opType = opTok->as.op;
+
+    if (operatorPrecedence[opType] < minPrecedence)
+      break;
+
+    lex_seek(lexer);
+
+    if (lex_at_end(lexer))
+    {
+      *isError = true;
+      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
+      return NULL;
+    }
+
+    node_t *rhs = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
+    if (!rhs || *isError)
+    {
+      if (!*isError)
+      {
+        *isError = true;
+        S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
+      }
+      return NULL;
+    }
+
+    lhs = node_binop(arena, opTok->pos, opType, lhs, rhs);
+  }
+
+  return lhs;
 }
 
 // Example input: "10 * 5 + PI"

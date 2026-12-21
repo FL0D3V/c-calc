@@ -729,13 +729,11 @@ bool ss_is_paren(string_slice_t *ss)
 
 typedef enum
 {
-  CLT_COMMA,  // ,
-  CLT_EQUALS, // =
-  CLT_POINT,  // .
-
-  // TODO: Rethink if needed here!
-  CLT_EXCLAMATION_POINT, // !
-  CLT_QUESTION_MARK,     // ?
+  CLT_COMMA,         // ,
+  CLT_EQUALS,        // =
+  CLT_POINT,         // .
+  CLT_COLON,         // :
+  CLT_QUESTION_MARK, // ?
 
   CLT_COUNT,
   CLT_INVALID
@@ -747,7 +745,7 @@ const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_COMMA] = ",",
     [CLT_EQUALS] = "=",
     [CLT_POINT] = ".",
-    [CLT_EXCLAMATION_POINT] = "!",
+    [CLT_COLON] = "!",
     [CLT_QUESTION_MARK] = "?",
 };
 
@@ -755,7 +753,7 @@ const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_COMMA] = "Comma",
     [CLT_EQUALS] = "Equals",
     [CLT_POINT] = "Point",
-    [CLT_EXCLAMATION_POINT] = "Exclamation-Point",
+    [CLT_COLON] = "Colon",
     [CLT_QUESTION_MARK] = "Question-Mark",
 };
 
