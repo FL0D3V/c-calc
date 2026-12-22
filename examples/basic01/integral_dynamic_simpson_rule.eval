@@ -1,8 +1,8 @@
 # A test of an integral calculation with recursion and ternary operators.
 
 # The specific range values
-lB = 1
-rB = 20
+lB = -10
+rB = 10
 n = 50
 
 # The specific function for the integral.
@@ -10,12 +10,24 @@ n = 50
 #f(x) = 1 + x ^ 2           # [1,  5]: Result: 45.33334
 #f(x) = 2 ^ x + x ^ 2       # [1,  5]: Result: 84.614273163807260
 #f(x) = 1 / x ^ 2           # [1,  5]: Result: 0.8
-f(x) = x^3 + 2 * x^2 - 5    # [1, 5]: Result: 218.66667; [1, 20]: Result: 45237.416666666666675
+#f(x) = x^3 + 2 * x^2 - 5   # [1, 5]: Result: 218.66667; [1, 20]: Result: 45237.416666666666675
+f(x) = exp(-(x ^ 2))          # 
+
+#f(x) = sin(2 * PI * 50 * x) # [0, 10]: Result: 0.000...
+#f(x) = sin(0.5 * PI * x)    # [0, 10]: Result: 1.273309265623311
+#f(x) = max(sin(2 * PI * 50 * x), 0)     # [0, 10, n=370]: Result: 3.181186291714204
+#f(x) = max(sin(0.5 * PI * x), 0)        # [0, 10, n=50]: Result: 3.819718703153964
+
+#f_base(x) = sin(2 * PI * 50 * x)
+#f_check(y) = (y + abs(y)) / 2
+#f(x) = f_check(f_base(x))              # [0, 10, n=370]: Result: 3.181186291714204
 
 
 # Internal functions
-sumInt(a, h, i, n) = (i >= n) ? 0 : ((((i % 2) == 1) ? 4 : 2) * f(a + i * h) + sumInt(a, h, i + 1, n))
-integral(a, b, n) = ((b - a) / (3 * n)) * (f(a) + f(b) + sumInt(a, (b - a) / n, 1, n))
+simpson_sum(a, h, i, n) = (i >= n) ? 0 : ((((i % 2) == 1) ? 4 : 2) * f(a + i * h) + simpson_sum(a, h, i + 1, n))
+integral_even(a, b, n, h) = (h / 3) * (f(a) + f(b) + simpson_sum(a, h, 1, n))
+integral_checked(a, b, n) = integral_even(a, b, n, (b - a) / n)
+integral(a, b, n) = (n < 2) ? integral_checked(a, b, 2) : ((n % 2 != 0) ? integral_checked(a, b, n + 1) : integral_checked(a, b, n))
 
 
 # Printing

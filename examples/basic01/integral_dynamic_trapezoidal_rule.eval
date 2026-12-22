@@ -1,8 +1,8 @@
 # A test of an integral calculation with recursion and ternary operators.
 
 # The specific range values
-lB = 1
-rB = 10
+lB = -5
+rB = 5
 n = 900
 
 # The specific function for the integral.
@@ -10,8 +10,8 @@ n = 900
 #f(x) = 1 + x ^ 2        # [1, 5]: Result: 45.34
 #f(x) = 2 ^ x + x ^ 2    # [1, 5]: Result: 84.638178518738898
 #f(x) = 1 / x ^ 2        # [1, 5]: Result: 0.801650024549886
-f(x) = x^3 + 2 * x^2 - 5    # [1, 5]: Result: 219.0445893
-
+#f(x) = x^3 + 2 * x^2 - 5    # [1, 5]: Result: 219.0445893
+f(x) = exp(-x ^ 2)
 
 # Internal functions
 sumInt(lb, dx, i, n, v) = (i == 0 || i >= n) ? (i >= n) ? v : sumInt(lb, dx, i + 1, n, v + f(lb + i * dx)) : sumInt(lb, dx, i + 1, n, v + 2 * f(lb + i * dx))

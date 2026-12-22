@@ -1931,7 +1931,8 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
     return NULL;
   }
 
-  node_t *child = try_parse_primary(arena, lexer, stackSize, isError);
+  // Not try_parse_primary(), because unary-operators bind a bit less than exponents in math.
+  node_t *child = try_parse_binop(arena, lexer, stackSize, BP_EXPONENT, isError);
   if (!child || *isError)
   {
     *isError = true;
