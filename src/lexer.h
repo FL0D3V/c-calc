@@ -731,6 +731,7 @@ typedef enum
 {
   CLT_COMMA,         // ,
   CLT_EQUALS,        // =
+  CLT_ARROW,         // => (TODO: Rethink! Maybe "->")
   CLT_POINT,         // .
   CLT_COLON,         // :
   CLT_QUESTION_MARK, // ?
@@ -739,11 +740,12 @@ typedef enum
   CLT_INVALID
 } e_common_literal_type;
 
-static_assert(CLT_COUNT == 5, "Amount of common-literal-types has changed!");
+static_assert(CLT_COUNT == 6, "Amount of common-literal-types has changed!");
 
 const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
-    [CLT_COMMA] = ",",
     [CLT_EQUALS] = "=",
+    [CLT_ARROW] = "=>",
+    [CLT_COMMA] = ",",
     [CLT_POINT] = ".",
     [CLT_COLON] = ":",
     [CLT_QUESTION_MARK] = "?",
@@ -752,6 +754,7 @@ const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
 const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_COMMA] = "Comma",
     [CLT_EQUALS] = "Equals",
+    [CLT_ARROW] = "Arrow",
     [CLT_POINT] = "Point",
     [CLT_COLON] = "Colon",
     [CLT_QUESTION_MARK] = "Question-Mark",

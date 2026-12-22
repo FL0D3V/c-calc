@@ -18,7 +18,7 @@
 #define E_ERROR_SS_2(linePos, message, ss, arg) PRINT_LINE_ERROR_SS_2(E_ERROR_NAME, linePos, message, ss, arg)
 #define E_ERROR_SS(linePos, message, ss) PRINT_LINE_ERROR_SS(E_ERROR_NAME, linePos, message, ss)
 
-// TODO: Maybe remove!
+// Just for debug printing token data.
 #define DEBUG_PRINT_TOK_EX_2(tok, idx, d) printf("DEPTH(%zu), TOKEN(%zu) = %s\n", d, idx, tokenTypeNames[(tok)->type])
 #define DEBUG_PRINT_TOK_EX_1(tok, idx) printf("TOKEN(%zu) = %s\n", idx, tokenTypeNames[(tok)->type])
 #define DEBUG_PRINT_TOK(tok) printf("TOKEN = %s\n", tokenTypeNames[(tok)->type])
@@ -27,8 +27,11 @@
   PRINT_DEPTH_SPACES(indented, depth, "\033[32m:  \033[0m")
 
 #ifndef CALL_STACK_MAX_RECURSION_DEPTH
-// TODO: Rethink max stack-size!
-#define CALL_STACK_MAX_RECURSION_DEPTH (size_t)10
+#define CALL_STACK_MAX_RECURSION_DEPTH (size_t)1000
+#endif
+
+#ifndef CALL_STACK_MAX_RECURSION_PRINT_DEPTH
+#define CALL_STACK_MAX_RECURSION_PRINT_DEPTH (size_t)10
 #endif
 
 bool _contains_equals(lexer_t *lexer, token_t *current, size_t pos)
@@ -400,9 +403,9 @@ typedef struct
 
 typedef struct
 {
-  node_t *statement;
-  node_t *leftBranch;
-  node_t *rightBranch;
+  node_t *condition;
+  node_t *trueBranch;
+  node_t *falseBranch;
 } node_ternary_t;
 
 typedef struct
@@ -505,19 +508,19 @@ node_t *node_postfix_list_index(arena_t *arena, line_pos_t pos, node_t *child, n
   return node;
 }
 
-node_t *node_ternary(arena_t *arena, line_pos_t pos, node_t *statement, node_t *leftBranch, node_t *rightBranch)
+node_t *node_ternary(arena_t *arena, line_pos_t pos, node_t *condition, node_t *trueBranch, node_t *falseBranch)
 {
   ASSERT_NULL(arena);
-  ASSERT_NULL(statement);
-  ASSERT_NULL(leftBranch);
-  ASSERT_NULL(rightBranch);
+  ASSERT_NULL(condition);
+  ASSERT_NULL(trueBranch);
+  ASSERT_NULL(falseBranch);
   node_t *node = base_node(arena, pos, NT_TERNARY);
   if (!node)
     return NULL;
   node->as.ternary = (node_ternary_t){
-      .statement = statement,
-      .leftBranch = leftBranch,
-      .rightBranch = rightBranch,
+      .condition = condition,
+      .trueBranch = trueBranch,
+      .falseBranch = falseBranch,
   };
   return node;
 }
@@ -851,12 +854,18 @@ vs_call_stack_recursion_depth_counter_item_t *vs_find_call_stack_recursion_depth
   return NULL;
 }
 
+bool vs_call_stack_recursion_depth_counter_can_push_ex(vs_call_stack_recursion_depth_counter_item_t *item, size_t maxDepth)
+{
+  ASSERT_NULL(item);
+  if (item->count + 1 > maxDepth)
+    return false;
+  return true;
+}
+
 bool vs_call_stack_recursion_depth_counter_can_push(vs_call_stack_recursion_depth_counter_item_t *item)
 {
   ASSERT_NULL(item);
-  if (item->count + 1 > CALL_STACK_MAX_RECURSION_DEPTH)
-    return false;
-  return true;
+  return vs_call_stack_recursion_depth_counter_can_push_ex(item, CALL_STACK_MAX_RECURSION_DEPTH);
 }
 
 bool vs_call_stack_recursion_depth_counter_push(arena_t *arena, vs_call_stack_recursion_depth_counter_t *counter, e_vs_call_stack_item_type type, string_view_t name)
@@ -918,6 +927,7 @@ bool vs_call_stack_can_pop(vs_call_stack_t *stack);
 void vs_call_stack_pop(vs_call_stack_t *stack);
 bool vs_call_stack_item_check(vs_call_stack_item_t *item, e_vs_call_stack_item_type type, string_slice_t *name);
 bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_vs_call_stack_item_type type);
+bool vs_call_stack_item_depth_check_valid_ex(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name, size_t maxDepth);
 bool vs_call_stack_item_depth_check_valid(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name);
 void print_vs_call_stack(vs_call_stack_t *stack);
 
@@ -1072,16 +1082,39 @@ bool vs_call_stack_name_exists(vs_call_stack_t *stack, string_slice_t *name, e_v
   return false;
 }
 
+vs_call_stack_recursion_depth_counter_item_t *vs_get_call_stack_depth_counter_item(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name)
+{
+  ASSERT_NULL(stack);
+  ASSERT_NULL(name);
+
+  string_view_t nameInternal = string_view_new(ss_get_current_ptr(name), name->len - ss_current_cursor(name));
+
+  vs_call_stack_recursion_depth_counter_item_t *item = vs_find_call_stack_recursion_depth_counter_item(
+      &stack->recursionDepthCounter,
+      type,
+      nameInternal);
+
+  return item;
+}
+
+bool vs_call_stack_item_depth_check_valid_ex(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name, size_t maxDepth)
+{
+  ASSERT_NULL(stack);
+  ASSERT_NULL(name);
+
+  vs_call_stack_recursion_depth_counter_item_t *item = vs_get_call_stack_depth_counter_item(stack, type, name);
+  if (!item)
+    return true;
+
+  return vs_call_stack_recursion_depth_counter_can_push_ex(item, maxDepth);
+}
+
 bool vs_call_stack_item_depth_check_valid(vs_call_stack_t *stack, e_vs_call_stack_item_type type, string_slice_t *name)
 {
   ASSERT_NULL(stack);
   ASSERT_NULL(name);
 
-  vs_call_stack_recursion_depth_counter_item_t *item = vs_find_call_stack_recursion_depth_counter_item(
-      &stack->recursionDepthCounter,
-      type,
-      string_view_new(ss_get_current_ptr(name), name->len - ss_current_cursor(name)));
-
+  vs_call_stack_recursion_depth_counter_item_t *item = vs_get_call_stack_depth_counter_item(stack, type, name);
   if (!item)
     return true;
 
@@ -1535,7 +1568,6 @@ bool func_arg_name_valid(node_variable_store_t *vs, string_slice_t *funcName, no
   ASSERT_NULL(argName);
 
   // Checks if the name is the function name.
-  // TODO: Rethink if needed! Just here for better looking semantics.
   if (ss_compare(argName, funcName))
   {
     S_ERROR_SS(linePos, "Argument-Name '" SS_FMT "' can't have the same name as the function-definition!", argName);
@@ -1999,8 +2031,9 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   return resultNode;
 }
 
-// TODO: Implement!
-// Example: (10 > 5) ? (10 - 5) : (5 + 5)
+// TODO: Maybe move this behind try_parse_binop(), because than you can write this expression without paren.
+// Example: (n <= 1) ? 1 : (n * fac(n - 1))
+// Example: n <= 1 ? 1 : n * fac(n - 1)
 node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError)
 {
   ASSERT_NULL(arena);
@@ -2742,6 +2775,7 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
     }
 
     node_t *varExpression = try_get_node_variable_expression(variable);
+
     ASSERT_NULL(varExpression);
 
     vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
@@ -5162,46 +5196,55 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
   {
     node_ternary_t *ternary = &expr->as.ternary;
 
-    ASSERT_NULL(ternary->statement);
-    ASSERT_NULL(ternary->leftBranch);
-    ASSERT_NULL(ternary->rightBranch);
+    ASSERT_NULL(ternary->condition);
+    ASSERT_NULL(ternary->trueBranch);
+    ASSERT_NULL(ternary->falseBranch);
 
-    node_t *statementNode = ast_eval_ex(arena, vs, ternary->statement, callStack);
-    if (!statementNode)
+    node_t *conditionNode = ast_eval_ex(arena, vs, ternary->condition, callStack);
+    if (!conditionNode)
       return NULL;
 
-    constant_value_t statementConst = node_constant_to_value(arena, vs, statementNode, callStack, &isError);
+    constant_value_t conditionConst = node_constant_to_value(arena, vs, conditionNode, callStack, &isError);
     if (isError)
       return NULL;
 
-    if (statementConst.type != CVT_BOOLEAN)
+    if (conditionConst.type != CVT_BOOLEAN)
     {
-      E_ERROR(statementNode->pos, "Invalid type! Expected a boolean value as a ternary operator statement.");
+      E_ERROR(conditionNode->pos, "Invalid type! Expected a boolean for the condition.");
       return NULL;
     }
 
-    node_t *lBranchNode = ast_eval_ex(arena, vs, ternary->leftBranch, callStack);
-    if (!lBranchNode)
-      return NULL;
+    constant_value_t result = {0};
+    line_pos_t resultPos = {0};
 
-    constant_value_t lBranchConst = node_constant_to_value(arena, vs, lBranchNode, callStack, &isError);
-    if (isError)
-      return NULL;
+    if (conditionConst.as.boolean)
+    {
+      node_t *trueBranchNode = ast_eval_ex(arena, vs, ternary->trueBranch, callStack);
+      if (!trueBranchNode)
+        return NULL;
 
-    node_t *rBranchNode = ast_eval_ex(arena, vs, ternary->rightBranch, callStack);
-    if (!rBranchNode)
-      return NULL;
+      constant_value_t trueBranchConst = node_constant_to_value(arena, vs, trueBranchNode, callStack, &isError);
+      if (isError)
+        return NULL;
 
-    constant_value_t rBranchConst = node_constant_to_value(arena, vs, rBranchNode, callStack, &isError);
-    if (isError)
-      return NULL;
+      result = trueBranchConst;
+      resultPos = trueBranchNode->pos;
+    }
+    else
+    {
+      node_t *falseBranchNode = ast_eval_ex(arena, vs, ternary->falseBranch, callStack);
+      if (!falseBranchNode)
+        return NULL;
 
-    bool statement = statementConst.as.boolean;
-    constant_value_t result = statement ? lBranchConst : rBranchConst;
+      constant_value_t falseBranchConst = node_constant_to_value(arena, vs, falseBranchNode, callStack, &isError);
+      if (isError)
+        return NULL;
 
-    // TOOD: Also maybe check for equal return types for both branches.
-    // TODO: Rethink pos here!
-    return node_constant(arena, statementNode->pos, base_node_constant(result));
+      result = falseBranchConst;
+      resultPos = falseBranchNode->pos;
+    }
+
+    return node_constant(arena, resultPos, base_node_constant(result));
   }
   case NT_BINOP:
   {
@@ -5257,7 +5300,19 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
         return NULL;
       }
 
-      vs_push_func_args(arena, vs, varFuncDef, &funcNode->args);
+      node_func_args_t *funcArgs = &funcNode->args;
+      node_func_args_t evaluatedFuncArgs = {0};
+
+      for (size_t i = 0; i < funcArgs->count; ++i)
+      {
+        node_t *funcArg = node_func_args_at(funcArgs, i);
+        node_t *evaluatedArg = ast_eval_ex(arena, vs, funcArg, callStack);
+        if (!evaluatedArg)
+          return NULL;
+        node_func_args_append(arena, &evaluatedFuncArgs, evaluatedArg);
+      }
+
+      vs_push_func_args(arena, vs, varFuncDef, &evaluatedFuncArgs);
       vs_call_stack_push(arena, callStack, funcName, CSI_FUNC_DEF_VAR);
       node_t *resultNode = ast_eval_ex(arena, vs, varFuncDef->expression, callStack);
       vs_call_stack_pop(callStack);
@@ -5531,19 +5586,19 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
   {
     node_ternary_t *ternary = &node->as.ternary;
 
-    ASSERT_NULL(ternary->statement);
-    ASSERT_NULL(ternary->leftBranch);
-    ASSERT_NULL(ternary->rightBranch);
+    ASSERT_NULL(ternary->condition);
+    ASSERT_NULL(ternary->trueBranch);
+    ASSERT_NULL(ternary->falseBranch);
 
     _PRINT_DEPTH_SPACES(indented, depth);
     printf("%s(", nodeTypeNames[node->type]);
     if (indented)
       printf("\n");
-    print_node_ex(arena, vs, ternary->statement, indented, depth + 1, callStack);
+    print_node_ex(arena, vs, ternary->condition, indented, depth + 1, callStack);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(arena, vs, ternary->leftBranch, indented, depth + 1, callStack);
+    print_node_ex(arena, vs, ternary->trueBranch, indented, depth + 1, callStack);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(arena, vs, ternary->rightBranch, indented, depth + 1, callStack);
+    print_node_ex(arena, vs, ternary->falseBranch, indented, depth + 1, callStack);
     if (indented)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, depth);
@@ -5625,7 +5680,7 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
         {
           printf("\033[35m" SS_FMT "\033[0m", SS_ARG(&constantNode->as.variableName));
 
-          if (!vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, &variable->as.varDef.name))
+          if (!vs_call_stack_item_depth_check_valid_ex(callStack, CSI_GLOBAL_VAR, &variable->as.varDef.name, CALL_STACK_MAX_RECURSION_PRINT_DEPTH))
           {
             printf(" -> \033[31m[Recursion Detected]\033[0m");
             break;
@@ -5710,8 +5765,8 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
         break;
       }
 
-      if (!vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_VAR, funcName) ||
-          !vs_call_stack_item_depth_check_valid(callStack, CSI_FUNC_DEF_VAR, funcName))
+      if (!vs_call_stack_item_depth_check_valid_ex(callStack, CSI_FUNC_VAR, funcName, CALL_STACK_MAX_RECURSION_PRINT_DEPTH) ||
+          !vs_call_stack_item_depth_check_valid_ex(callStack, CSI_FUNC_DEF_VAR, funcName, CALL_STACK_MAX_RECURSION_PRINT_DEPTH))
       {
         printf("(...) -> \033[31m[Recursion Detected]\033[0m");
         isError = true;
