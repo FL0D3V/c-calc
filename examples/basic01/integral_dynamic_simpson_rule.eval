@@ -1,0 +1,25 @@
+# A test of an integral calculation with recursion and ternary operators.
+
+# The specific range values
+lB = 1
+rB = 5
+n = 50
+
+# The specific function for the integral.
+#f(x) = x ^ 2               # [1, 10]: Result: 333.0
+#f(x) = 1 + x ^ 2           # [1,  5]: Result: 45.33334
+#f(x) = 2 ^ x + x ^ 2       # [1,  5]: Result: 84.614273163807260
+#f(x) = 1 / x ^ 2           # [1,  5]: Result: 0.8
+f(x) = x^3 + 2 * x^2 - 5    # [1, 5]: Result: 218.66667
+
+
+# Internal functions
+sumInt(lb, h, i, n) = (i >= n) ? 0 : ((((i % 2) == 1) ? 4 : 2) * f(lb + i * h) + sumInt(lb, h, i + 1, n))
+integral(lb, rb, n) = ((rb - lb) / (3 * n)) * (f(lb) + f(rb) + sumInt(lb, (rb - lb) / n, 1, n))
+
+
+# Printing
+= lB
+= rB
+= n
+= integral(lB, rB, n)
