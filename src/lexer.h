@@ -71,6 +71,7 @@ const char *operatorTypeIdentifiers[OP_COUNT] = {
 // Exponents -> Mult / Divide -> Plus / Minus -> Boolean
 typedef enum
 {
+  BP_TERNARY,                     // '?', ':'
   BP_BOOLEAN_OR_OR,               // '||'
   BP_BOOLEAN_AND_AND,             // '&&'
   BP_BIT_OR,                      // '|'
@@ -81,6 +82,7 @@ typedef enum
   BP_SHIFT,                       // <<, >>
   BP_LINE,                        // '+', '-'
   BP_POINT,                       // '*', '/', '%'
+  BP_UNARY,                       // '+', '-', '!', "~"
   BP_EXPONENT,                    // '^'
 
   BP_COUNT,

@@ -1,7 +1,7 @@
 # A test of an integral calculation with recursion and ternary operators.
 
 # The specific range values
-lB = -10
+lB = 0
 rB = 10
 
 # The specific function for the integral.
@@ -11,9 +11,9 @@ rB = 10
 #f(x) = 1 / x ^ 2                       # [1  5]: Result: 0.8
 #f(x) = x^3 + 2 * x^2 - 5               # [1, 5]: Result: 218.66667; [1, 20]: Result: 45237.416666666666675
 #f(x) = max(0, sin(2 * PI * 50 * x))    # [0, 10]: Result: 3.183098663673706
-#f(x) = max(0, sin(0.5 * PI * x))       # [0, 10]: Result: 3.819718634188742
+f(x) = max(0, sin(0.5 * PI * x))       # [0, 10]: Result: 3.819718634188742
 #f(x) = sin(1 / x)                      # [0.000...1, 1]: Result: 0.503624919738079
-f(x) = exp(-x ^ 2)                     # [-1000, 1000]: Result: 1.772453850905516
+#f(x) = exp(-x^2)                       # [-1000, 1000]: Result: 1.772453850905516
 #f(x) = (-1) ^ x                        # [0, 3]: Result: 
 
 

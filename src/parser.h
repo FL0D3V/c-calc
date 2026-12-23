@@ -1932,7 +1932,7 @@ node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   }
 
   // Not try_parse_primary(), because unary-operators bind a bit less than exponents in math.
-  node_t *child = try_parse_binop(arena, lexer, stackSize, BP_EXPONENT, isError);
+  node_t *child = try_parse_binop(arena, lexer, stackSize, BP_UNARY, isError);
   if (!child || *isError)
   {
     *isError = true;
@@ -2072,7 +2072,9 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
 
   ++(*stackSize);
-  node_t *lBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
+  // TODO: Rethink and test!
+  // node_t *lBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
+  node_t *lBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
   if (!lBranchNode || *isError)
   {
     *isError = true;
@@ -2105,7 +2107,9 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
 
   ++(*stackSize);
-  node_t *rBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
+  // TODO: Rethink and test!
+  // node_t *rBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
+  node_t *rBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
   if (!rBranchNode || *isError)
   {
     *isError = true;
@@ -3328,7 +3332,6 @@ constant_value_t constant_value_mod(arena_t *arena, line_pos_t operatorPos, cons
   switch (left.type)
   {
   case CVT_BOOLEAN:
-  case CVT_FLOAT:
   {
     *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
     return constant_value_integer(0);
@@ -3345,6 +3348,18 @@ constant_value_t constant_value_mod(arena_t *arena, line_pos_t operatorPos, cons
       return constant_value_integer(0);
     }
     return constant_value_float(left.as.integerValue % right.as.integerValue);
+  case CVT_FLOAT:
+    if (right.type != CVT_FLOAT)
+    {
+      *error = COE_INVALID_TYPE;
+      return constant_value_integer(0);
+    }
+    if (right.as.floatValue == 0)
+    {
+      *error = COE_DIV_BY_ZERO;
+      return constant_value_integer(0);
+    }
+    return constant_value_float(fmodl(left.as.floatValue, right.as.floatValue));
   case CVT_LIST:
     return constant_value_list_sum_operator(arena, operatorPos, left, right, constant_value_mod, error);
   case CVT_COUNT:
