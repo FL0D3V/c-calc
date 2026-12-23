@@ -1,7 +1,7 @@
 # A test of an integral calculation with recursion and ternary operators.
 
 # The specific range values
-lB = 0
+lB = -10
 rB = 10
 
 # The specific function for the integral.
@@ -11,18 +11,18 @@ rB = 10
 #f(x) = 1 / x ^ 2                       # [1  5]: Result: 0.8
 #f(x) = x^3 + 2 * x^2 - 5               # [1, 5]: Result: 218.66667; [1, 20]: Result: 45237.416666666666675
 #f(x) = max(0, sin(2 * PI * 50 * x))    # [0, 10]: Result: 3.183098663673706
-f(x) = max(0, sin(0.5 * PI * x))       # [0, 10]: Result: 3.819718634188742
+#f(x) = max(0, sin(0.5 * PI * x))       # [0, 10]: Result: 3.819718634188742
 #f(x) = sin(1 / x)                      # [0.000...1, 1]: Result: 0.503624919738079
-#f(x) = exp(-x^2)                       # [-1000, 1000]: Result: 1.772453850905516
+f(x) = exp(-x^2)                       # [-1000, 1000]: Result: 1.772453850905516
 #f(x) = (-1) ^ x                        # [0, 3]: Result: 
 
 
 # Internal functions
 simp(a, b) = ((b - a) / 6) * (f(a) + 4 * f((a + b) / 2) + f(b))
-adapt_step(a, b, eps, whole, left, right, depth) = (depth <= 0 || abs(left + right - whole) <= 15 * eps) ? (left + right + (left + right - whole) / 15) : (adapt_rec(a, (a + b) / 2, eps / 2, left, depth - 1) + adapt_rec((a + b) / 2, b, eps / 2, right, depth - 1))
+adapt_step(a, b, eps, whole, left, right, depth) = depth <= 0 || abs(left + right - whole) <= 15 * eps ? left + right + (left + right - whole) / 15 : adapt_rec(a, (a + b) / 2, eps / 2, left, depth - 1) + adapt_rec((a + b) / 2, b, eps / 2, right, depth - 1)
 adapt_rec(a, b, eps, whole, depth) = adapt_step(a, b, eps, whole, simp(a, (a + b) / 2), simp((a + b) / 2, b), depth)
 split_tree_step(a, b, mid, eps, k, k_left, depth) = split_tree(a, mid, eps * (k_left / k), k_left, depth) + split_tree(mid, b, eps * ((k - k_left) / k), k - k_left, depth)
-split_tree(a, b, eps, k, depth) = (k <= 1) ? adapt_rec(a, b, eps, simp(a, b), depth) : split_tree_step(a, b, a + (b - a) * (floor(k / 2) / k), eps, k, floor(k / 2), depth)
+split_tree(a, b, eps, k, depth) = k <= 1 ? adapt_rec(a, b, eps, simp(a, b), depth) : split_tree_step(a, b, a + (b - a) * (floor(k / 2) / k), eps, k, floor(k / 2), depth)
 integral(a, b) = split_tree(a, b, 0.0001, max(11, ceil(abs(b - a) * 11)), 8)
 
 

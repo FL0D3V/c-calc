@@ -733,7 +733,7 @@ typedef enum
 {
   CLT_COMMA,         // ,
   CLT_EQUALS,        // =
-  CLT_ARROW,         // => (TODO: Rethink! Maybe "->")
+  CLT_ARROW,         // => (TODO: Rethink! Maybe "->") -> Change in the tokenizer
   CLT_POINT,         // .
   CLT_COLON,         // :
   CLT_QUESTION_MARK, // ?

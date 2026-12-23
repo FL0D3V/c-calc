@@ -1460,6 +1460,7 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError);
+node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError);
 node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *isError);
 bool try_parse_expression(node_expressions_list_t *exprs, arena_t *arena, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign);
@@ -1537,13 +1538,13 @@ bool try_parse_const_variable(node_variable_store_t *vs, arena_t *arena, lexer_t
   }
 
   size_t stackSize = 0;
-  node_t *expression = try_parse_binop(arena, lexer, &stackSize, 0, isError);
+  node_t *expression = try_parse_expression_base(arena, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
   if (!expression || *isError)
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression!");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a variable-assignment!");
     return false;
   }
 
@@ -1721,13 +1722,13 @@ bool try_parse_func_variable(node_variable_store_t *vs, arena_t *arena, lexer_t 
   }
 
   size_t stackSize = 0;
-  node_t *expression = try_parse_binop(arena, lexer, &stackSize, 0, isError);
+  node_t *expression = try_parse_expression_base(arena, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
   if (!expression || *isError)
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "After a variable-assignment must be a valid expression");
+    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a function-definition!");
     return false;
   }
 
@@ -1829,20 +1830,20 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   if (lex_at_end(lexer))
     return NULL;
 
-  token_t *token = lex_current(lexer);
+  token_t *constantStartToken = lex_current(lexer);
 
   bool found = false;
   node_const_t constant = {0};
 
   if (lex_current_is(lexer, TT_NUMBER))
   {
-    switch (token->as.number.type)
+    switch (constantStartToken->as.number.type)
     {
     case NVT_INTEGER:
-      constant = node_constant_integer(token->as.number.as.integerNumber);
+      constant = node_constant_integer(constantStartToken->as.number.as.integerNumber);
       break;
     case NVT_FLOAT:
-      constant = node_constant_float(token->as.number.as.floatNumber);
+      constant = node_constant_float(constantStartToken->as.number.as.floatNumber);
       break;
     case NVT_COUNT:
     default:
@@ -1854,7 +1855,7 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   else if (lex_current_is_math_constant(lexer))
   {
     // Checks if the symbol is a valid buildin math constant name.
-    e_math_constant_type mc = ss_to_math_constant(&token->as.symbol);
+    e_math_constant_type mc = ss_to_math_constant(&constantStartToken->as.symbol);
     if (mc == MC_INVALID)
       UNREACHABLE("Math-Constant-Type not implemented!");
 
@@ -1863,7 +1864,7 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   }
   else if (lex_current_is(lexer, TT_SYMBOL))
   {
-    constant = node_constant_variable(token->as.symbol);
+    constant = node_constant_variable(constantStartToken->as.symbol);
     found = true;
   }
 
@@ -1872,7 +1873,7 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
 
   lex_seek(lexer);
 
-  return node_constant(arena, token->pos, constant);
+  return node_constant(arena, constantStartToken->pos, constant);
 }
 
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -1961,6 +1962,12 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
 
   node_t *resultNode = child;
 
+  // TODO: Maybe implement postfix function calls for variable/lambda function calls
+  //       with (arg1, arg2, ...) left/child must then be the variable/lambda.
+  //       Would then parse probably a ternary type with a value of "argument_tuple" or something like that.
+  //       When evaluating this, check if the child is a constant type of CVT_LAMBDA,
+  //       then execute the function call with the arguments of the "argument_tuple".
+
   // Allows for parsing multiple postfix operators in a row which allows:
   // - testList![2]
   // - [10, 5, 3, 2]![2] = 6
@@ -1996,7 +2003,7 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
       }
 
       (*stackSize)++;
-      node_t *listIndexNode = try_parse_binop(arena, lexer, stackSize, 0, isError);
+      node_t *listIndexNode = try_parse_expression_base(arena, lexer, stackSize, isError);
       if (!listIndexNode || *isError)
       {
         *isError = true;
@@ -2029,31 +2036,47 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
     lex_seek(lexer);
   }
 
+  ASSERT_NULL(resultNode);
+
   return resultNode;
 }
 
-// TODO: Maybe move this behind try_parse_binop(), because than you can write this expression without paren.
 // Example: (n <= 1) ? 1 : (n * fac(n - 1))
 // Example: n <= 1 ? 1 : n * fac(n - 1)
+// Example: 5 > 2 ? 4 > 1 ? 5 > 7 ? 10 : 5 > 8 ? (6 > 2 ? 20 : 30) : 5 > 6 ? 40 : 50 : 7 > 2 ? 60 : 70 : 8 > 9 ? 80 : 90
 node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
   ASSERT_NULL(stackSize);
-  ASSERT_NULL(statement);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
   if (*isError)
     return NULL;
 
-  if (lex_at_end(lexer))
+  if (statement && lex_at_end(lexer))
     return statement;
+
+  if (!statement)
+  {
+    ++(*stackSize);
+    statement = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
+    if (!statement || *isError)
+    {
+      *isError = true;
+      --(*stackSize);
+      return NULL;
+    }
+    --(*stackSize);
+  }
+
+  node_t *resultNode = statement;
 
   token_t *ternaryStartToken = lex_current(lexer);
 
   if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-    return statement;
+    return resultNode;
 
   if (!lex_can_peek(lexer))
   {
@@ -2072,8 +2095,6 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
 
   ++(*stackSize);
-  // TODO: Rethink and test!
-  // node_t *lBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
   node_t *lBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
   if (!lBranchNode || *isError)
   {
@@ -2083,7 +2104,30 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
   --(*stackSize);
 
-  if (lex_at_end(lexer) || lex_current_not_specific_literal(lexer, CLT_COLON))
+  while (!lex_at_end(lexer))
+  {
+    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
+      break;
+
+    ++(*stackSize);
+    lBranchNode = try_parse_ternary(arena, lexer, stackSize, lBranchNode, isError);
+    if (!lBranchNode || *isError)
+    {
+      *isError = true;
+      --(*stackSize);
+      return NULL;
+    }
+    --(*stackSize);
+  }
+
+  if (lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_last_line_pos(lexer), "Expected a colon!");
+    return NULL;
+  }
+
+  if (lex_current_not_specific_literal(lexer, CLT_COLON))
   {
     *isError = true;
     S_ERROR(lex_current_line_pos(lexer), "Expected a colon!");
@@ -2093,7 +2137,7 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   if (!lex_can_peek(lexer))
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected a second ternary branch expression!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
     return NULL;
   }
 
@@ -2102,13 +2146,11 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   if (lex_at_end(lexer))
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected a second ternary branch expression!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
     return NULL;
   }
 
   ++(*stackSize);
-  // TODO: Rethink and test!
-  // node_t *rBranchNode = try_parse_primary(arena, lexer, stackSize, isError);
   node_t *rBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
   if (!rBranchNode || *isError)
   {
@@ -2118,9 +2160,27 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
   --(*stackSize);
 
-  // No seek because try_parse_primary() seeks internally already to the next token.
+  while (!lex_at_end(lexer))
+  {
+    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
+      break;
 
-  return node_ternary(arena, ternaryStartToken->pos, statement, lBranchNode, rBranchNode);
+    ++(*stackSize);
+    rBranchNode = try_parse_ternary(arena, lexer, stackSize, rBranchNode, isError);
+    if (!rBranchNode || *isError)
+    {
+      *isError = true;
+      --(*stackSize);
+      return NULL;
+    }
+    --(*stackSize);
+  }
+
+  resultNode = node_ternary(arena, ternaryStartToken->pos, resultNode, lBranchNode, rBranchNode);
+
+  ASSERT_NULL(resultNode);
+
+  return resultNode;
 }
 
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -2156,7 +2216,7 @@ node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   }
 
   ++(*stackSize);
-  node_t *child = try_parse_binop(arena, lexer, stackSize, 0, isError);
+  node_t *child = try_parse_expression_base(arena, lexer, stackSize, isError);
   if (!child)
   {
     *isError = true;
@@ -2255,7 +2315,7 @@ node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
     }
 
     ++(*stackSize);
-    node_t *arg = try_parse_binop(arena, lexer, stackSize, 0, isError);
+    node_t *arg = try_parse_expression_base(arena, lexer, stackSize, isError);
     if (!arg)
     {
       *isError = true;
@@ -2363,7 +2423,7 @@ node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *
     }
 
     ++(*stackSize);
-    node_t *arg = try_parse_binop(arena, lexer, stackSize, 0, isError);
+    node_t *arg = try_parse_expression_base(arena, lexer, stackSize, isError);
     if (!arg)
     {
       *isError = true;
@@ -2426,10 +2486,10 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
   if (!node)
     node = try_parse_constant(arena, lexer);
 
-  if (node)
-    node = try_parse_ternary(arena, lexer, stackSize, node, isError);
-  if (*isError)
-    return NULL;
+  // if (node)
+  //   node = try_parse_ternary(arena, lexer, stackSize, node, isError);
+  // if (*isError)
+  //   return NULL;
 
   if (node)
     node = try_parse_postfix(arena, lexer, stackSize, node, isError);
@@ -2509,6 +2569,15 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
   return lhs;
 }
 
+node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
+{
+  node_t *result = try_parse_ternary(arena, lexer, stackSize, NULL, isError);
+  if (*isError)
+    return NULL;
+
+  return result;
+}
+
 // Example input: "10 * 5 + PI"
 node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError)
 {
@@ -2523,7 +2592,8 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   assert(lex_at_start_of_line(lexer));
 
   size_t stackSize = 0;
-  node_t *root = try_parse_binop(arena, lexer, &stackSize, 0, isError);
+  // node_t *root = try_parse_binop(arena, lexer, &stackSize, 0, isError);
+  node_t *root = try_parse_expression_base(arena, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
   if (*isError)
@@ -2564,7 +2634,8 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   token_t *headerStartTok = lex_seek(lexer);
 
   size_t stackSize = 0;
-  node_t *root = try_parse_binop(arena, lexer, &stackSize, 0, isError);
+  // node_t *root = try_parse_binop(arena, lexer, &stackSize, 0, isError);
+  node_t *root = try_parse_expression_base(arena, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
   if (*isError)

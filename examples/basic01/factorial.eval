@@ -1,3 +1,36 @@
-fac(n) = (n <= 1) ? 1 : (n * fac(n - 1))
+fac(n) = n <= 1 ? 1 : n * fac(n - 1)
 
-= fac(5)
+fac0 = fac(0)
+fac1 = fac(1)
+fac2 = fac(2)
+fac3 = fac(3)
+fac4 = fac(4)
+fac5 = fac(5)
+fac6 = fac(6)
+fac7 = fac(7)
+fac8 = fac(8)
+fac9 = fac(9)
+fac10 = fac(10)
+
+= fac0
+= fac0 == 0!
+= fac1
+= fac1 == 1!
+= fac2
+= fac2 == 2!
+= fac3
+= fac3 == 3!
+= fac4
+= fac4 == 4!
+= fac5
+= fac5 == 5!
+= fac6
+= fac6 == 6!
+= fac7
+= fac7 == 7!
+= fac8
+= fac8 == 8!
+= fac9
+= fac9 == 9!
+= fac10
+= fac10 == 10!

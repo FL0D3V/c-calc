@@ -482,7 +482,8 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
             case '>':
                 if ((next == '=') ||
                     (current == '<' && next == '<') ||
-                    (current == '>' && next == '>'))
+                    (current == '>' && next == '>') ||
+                    (current == '=' && next == '>'))
                     lenFound = 2;
                 break;
             case '|':
