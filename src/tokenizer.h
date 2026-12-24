@@ -370,19 +370,30 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
         while (ss_in_range(ss))
         {
             current = ss_get_current(ss);
+
             if (!isascii(current) || !isgraph(current) || (!isdigit(current) && !c_is_decimal_seperator(current)))
                 break;
-            // TODO: Maybe this will throw the error because if there are only 2 dots it will fail. Should check if there is a number after or enforce that a digit must be in front of the first dot.
+
+            // 10.5 -> 10.5
+            // 10.. -> 10, '..'
+            // 10..5 -> 10, '..', 5
+            // 10.23...5 -> 10.23, '..', 0.5
+            // 10.5.2 -> ERROR: Decimal sep already found
             if (c_is_decimal_seperator(current))
             {
+                if (ss_can_peek(ss) && c_is_decimal_seperator(ss_peek(ss)))
+                    break;
+
                 if (decimalSeperatorFound && c_is_decimal_seperator(current))
                 {
                     tokenizer->isError = true;
                     T_ERROR_L(ss_current_line_pos(ss), "A number can only have one decimal seperator!");
                     return true;
                 }
+
                 decimalSeperatorFound = true;
             }
+
             ss_seek(ss);
         }
         if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
@@ -486,6 +497,7 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
                     (current == '=' && next == '>'))
                     lenFound = 2;
                 break;
+                break;
             case '|':
                 if (next == '|')
                     lenFound = 2;
@@ -498,6 +510,9 @@ bool next_literal(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
                 if (next == '^')
                     lenFound = 2;
                 break;
+            case '.': // Range operator for list gen
+                if (next == '.')
+                    lenFound = 2;
             default:
                 break;
             }

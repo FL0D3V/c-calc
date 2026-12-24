@@ -1982,7 +1982,7 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
       if (!lex_can_peek(lexer))
       {
         *isError = true;
-        S_ERROR(lex_last_line_pos(lexer), "Expected a list index!!");
+        S_ERROR(lex_last_line_pos(lexer), "Expected a list index!");
         return NULL;
       }
 
@@ -1991,7 +1991,7 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
       if (lex_at_end(lexer))
       {
         *isError = true;
-        S_ERROR(lex_last_line_pos(lexer), "Expected a list index!!");
+        S_ERROR(lex_last_line_pos(lexer), "Expected a list index!");
         return NULL;
       }
 
@@ -2070,6 +2070,9 @@ node_t *try_parse_ternary(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
     }
     --(*stackSize);
   }
+
+  if (lex_at_end(lexer))
+    return statement;
 
   node_t *resultNode = statement;
 
@@ -2486,11 +2489,6 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
   if (!node)
     node = try_parse_constant(arena, lexer);
 
-  // if (node)
-  //   node = try_parse_ternary(arena, lexer, stackSize, node, isError);
-  // if (*isError)
-  //   return NULL;
-
   if (node)
     node = try_parse_postfix(arena, lexer, stackSize, node, isError);
   if (*isError)
@@ -2503,6 +2501,32 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
   }
 
   return node;
+}
+
+// TODO: Rethink!
+node_t *parse_range_result(arena_t *arena, line_pos_t pos, node_t *start, node_t *end, node_t *step)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(start);
+  ASSERT_NULL(end);
+  node_func_args_t funcArgs = {0};
+  if (step)
+  {
+    node_func_args_append(arena, &funcArgs, start);
+    node_func_args_append(arena, &funcArgs, step);
+    node_func_args_append(arena, &funcArgs, end);
+  }
+  else
+  {
+    node_func_args_append(arena, &funcArgs, start);
+    node_func_args_append(arena, &funcArgs, end);
+    node_func_args_append(arena, &funcArgs,
+                          node_ternary(arena, pos,
+                                       node_binop(arena, pos, OP_SMALLER_THAN_OR_EQUALS, start, end),
+                                       node_constant(arena, pos, node_constant_integer(1)),
+                                       node_constant(arena, pos, node_constant_integer(-1))));
+  }
+  return node_func(arena, pos, node_func_buildin(FT_STEPL, funcArgs));
 }
 
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
@@ -2552,6 +2576,47 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
       return NULL;
     }
 
+    if (opType == OP_RANGE)
+    {
+      node_t *second = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
+      if (!second || *isError)
+      {
+        if (!*isError)
+        {
+          *isError = true;
+          S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
+        }
+        return NULL;
+      }
+
+      node_t *third = NULL;
+
+      if (!lex_at_end(lexer) && lex_current_is_specific_operator(lexer, OP_RANGE))
+      {
+        lex_seek(lexer);
+        third = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
+        if (!third || *isError)
+        {
+          if (!*isError)
+          {
+            *isError = true;
+            S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
+          }
+          return NULL;
+        }
+
+        if (!lex_at_end(lexer) && lex_current_is_specific_operator(lexer, OP_RANGE))
+        {
+          *isError = true;
+          S_ERROR(lex_last_line_pos(lexer), "Invalid range operator usage! Valid only for 'START .. END', or 'START .. END .. STEP-SIZE'.");
+          return NULL;
+        }
+      }
+
+      lhs = parse_range_result(arena, opTok->pos, lhs, second, third);
+      continue;
+    }
+
     node_t *rhs = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
     if (!rhs || *isError)
     {
@@ -2571,7 +2636,17 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
 
 node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
-  node_t *result = try_parse_ternary(arena, lexer, stackSize, NULL, isError);
+  ++(*stackSize);
+  node_t *result = try_parse_binop(arena, lexer, stackSize, 0, isError);
+  if (!result || *isError)
+  {
+    *isError = true;
+    --(*stackSize);
+    return NULL;
+  }
+  --(*stackSize);
+
+  result = try_parse_ternary(arena, lexer, stackSize, result, isError);
   if (*isError)
     return NULL;
 
@@ -2592,7 +2667,6 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   assert(lex_at_start_of_line(lexer));
 
   size_t stackSize = 0;
-  // node_t *root = try_parse_binop(arena, lexer, &stackSize, 0, isError);
   node_t *root = try_parse_expression_base(arena, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
@@ -2634,7 +2708,6 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   token_t *headerStartTok = lex_seek(lexer);
 
   size_t stackSize = 0;
-  // node_t *root = try_parse_binop(arena, lexer, &stackSize, 0, isError);
   node_t *root = try_parse_expression_base(arena, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
@@ -4381,6 +4454,7 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
     }
     return node_constant(arena, pos, base_node_constant(result));
   }
+  case OP_RANGE: // Will be evaluated at a different place.
   case OP_COUNT:
   case OP_INVALID:
   default:

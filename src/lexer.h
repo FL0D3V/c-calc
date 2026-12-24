@@ -32,15 +32,17 @@ typedef enum
   // BITWISE OPERATORS
   OP_BIT_AND,         // &
   OP_BIT_OR,          // |
-  OP_BIT_XOR,         // ^^ -> TODO: Rethink! Needs to be tokenized. Not implemented yet.
+  OP_BIT_XOR,         // ^^
   OP_BIT_LEFT_SHIFT,  // <<
   OP_BIT_RIGHT_SHIFT, // >>
+  // OTHER OPERATORS
+  OP_RANGE, // ..
 
   OP_COUNT,
   OP_INVALID
 } e_operator_type;
 
-static_assert(OP_COUNT == 19, "Amount of operator-types have changed");
+static_assert(OP_COUNT == 20, "Amount of operator-types have changed");
 
 const char *operatorTypeIdentifiers[OP_COUNT] = {
     // NUMBER OPERATORS
@@ -66,6 +68,8 @@ const char *operatorTypeIdentifiers[OP_COUNT] = {
     [OP_BIT_OR] = "|",
     [OP_BIT_LEFT_SHIFT] = "<<",
     [OP_BIT_RIGHT_SHIFT] = ">>",
+    // OTHER OPERATORS
+    [OP_RANGE] = "..",
 };
 
 // Exponents -> Mult / Divide -> Plus / Minus -> Boolean
@@ -80,6 +84,7 @@ typedef enum
   BP_BOOLEAN_IS_EQUALS,           // '==', '!=',
   BP_BOOLEAN_SMALLER_BIGGER_THAN, // '<', '>', '<=', '>='
   BP_SHIFT,                       // <<, >>
+  BP_RANGE,                       // ..
   BP_LINE,                        // '+', '-'
   BP_POINT,                       // '*', '/', '%'
   BP_UNARY,                       // '+', '-', '!', "~"
@@ -102,6 +107,7 @@ const e_precedence operatorPrecedence[OP_COUNT] = {
     [OP_BIGGER_THAN_OR_EQUALS] = BP_BOOLEAN_SMALLER_BIGGER_THAN,
     [OP_BIT_LEFT_SHIFT] = BP_SHIFT,
     [OP_BIT_RIGHT_SHIFT] = BP_SHIFT,
+    [OP_RANGE] = BP_RANGE,
     [OP_ADD] = BP_LINE,
     [OP_SUB] = BP_LINE,
     [OP_MUL] = BP_POINT,
@@ -134,6 +140,8 @@ const bool operatorRightAssociative[OP_COUNT] = {
     [OP_BIT_OR] = false,
     [OP_BIT_LEFT_SHIFT] = false,
     [OP_BIT_RIGHT_SHIFT] = false,
+    // OTHER OPERATORS
+    [OP_RANGE] = false,
 };
 
 const char *operatorTypeNames[OP_COUNT] = {
@@ -160,6 +168,8 @@ const char *operatorTypeNames[OP_COUNT] = {
     [OP_BIT_OR] = "bit-or",
     [OP_BIT_LEFT_SHIFT] = "bit-left-shift",
     [OP_BIT_RIGHT_SHIFT] = "bit-right-shift",
+    // OTHER OPERATORS
+    [OP_RANGE] = "list-range",
 };
 
 e_operator_type cstr_to_operator_type_ex(const char *cstr, size_t len)
@@ -745,12 +755,13 @@ typedef enum
   CLT_POINT,         // .
   CLT_COLON,         // :
   CLT_QUESTION_MARK, // ?
+  CLT_RANGE_OP,      // ..
 
   CLT_COUNT,
   CLT_INVALID
 } e_common_literal_type;
 
-static_assert(CLT_COUNT == 6, "Amount of common-literal-types has changed!");
+static_assert(CLT_COUNT == 7, "Amount of common-literal-types has changed!");
 
 const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_EQUALS] = "=",
@@ -759,6 +770,7 @@ const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_POINT] = ".",
     [CLT_COLON] = ":",
     [CLT_QUESTION_MARK] = "?",
+    // [CLT_RANGE_OP] = "..",
 };
 
 const char *commonLiteralTypeNames[CLT_COUNT] = {
@@ -768,6 +780,7 @@ const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_POINT] = "Point",
     [CLT_COLON] = "Colon",
     [CLT_QUESTION_MARK] = "Question-Mark",
+    // [CLT_RANGE_OP] = "List-Range-Operator",
 };
 
 e_common_literal_type cstr_to_common_literal_type_ex(const char *cstr, size_t len)
