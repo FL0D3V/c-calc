@@ -457,18 +457,20 @@ typedef enum
   FT_LN,
   FT_LOG10,
 
+  FT_LENL,
+  FT_RANGEL,
+  FT_LINESPACEL,
+  FT_STEPL,
   FT_SUML,
   FT_PRODL,
   FT_MINL,
   FT_MAXL,
-  FT_RANGEL,
-  FT_COUNTL,
 
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 31, "Amount of function-types has changed!");
+static_assert(FT_COUNT == 33, "Amount of function-types has changed!");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -502,12 +504,14 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     [FT_LN] = "ln",
     [FT_LOG10] = "log10",
     // List
+    [FT_LENL] = "lenl",
+    [FT_RANGEL] = "rangel",
+    [FT_LINESPACEL] = "linespacel",
+    [FT_STEPL] = "stepl",
     [FT_SUML] = "suml",
     [FT_PRODL] = "prodl",
     [FT_MINL] = "minl",
     [FT_MAXL] = "maxl",
-    [FT_RANGEL] = "rangel",
-    [FT_COUNTL] = "countl",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
@@ -542,12 +546,14 @@ const char *functionTypeNames[FT_COUNT] = {
     [FT_LN] = "Natural-Logarithm",
     [FT_LOG10] = "Logarithm",
     // List
+    [FT_LENL] = "List-Item-Count",
+    [FT_RANGEL] = "List-Range",
+    [FT_LINESPACEL] = "List-Linespace-Range",
+    [FT_STEPL] = "List-Step-Range",
     [FT_SUML] = "List-Summation",
     [FT_PRODL] = "List-Product",
     [FT_MINL] = "List-Min",
     [FT_MAXL] = "List-Max",
-    [FT_RANGEL] = "List-Range",
-    [FT_COUNTL] = "List-Count",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
@@ -583,12 +589,14 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_LN] = "Returns the natural logarithm (base-e logarithm) of x.",
     [FT_LOG10] = "Returns the common logarithm (base-10 logarithm) of x.",
     // List
+    [FT_LENL] = "Returns the number of items in the given list x.",
+    [FT_RANGEL] = "Returns a list with n values, where every value is set to x.",
+    [FT_LINESPACEL] = "Returns a list with n values, interpolated from start to including end.",
+    [FT_STEPL] = "Returns a list with interpolated values from start to end with the given step-size.",
     [FT_SUML] = "Returns the summation of all items inside the given list x.",
     [FT_PRODL] = "Returns the product of all items inside the given list x.",
     [FT_MINL] = "Returns the smallest value inside the given list x.",
     [FT_MAXL] = "Returns the biggest value inside the given list x.",
-    [FT_RANGEL] = "Returns a list of length n with all values set to x.",
-    [FT_COUNTL] = "Returns the count of items in the given list x.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)

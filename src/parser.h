@@ -4733,30 +4733,34 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg1)
+
+    node_t *argValue = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argValue)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg1, callStack, &isError);
+    constant_value_t constValue = node_constant_to_value(arena, vs, argValue, callStack, &isError);
     if (isError)
       return NULL;
+
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
-      handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
+      handle_constant_value_to_floating_point_num_error_codes(argValue->pos, error);
       return NULL;
     }
-    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
-    if (!arg2)
+
+    node_t *argExponent = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!argExponent)
       return NULL;
-    constant_value_t exponentConst = node_constant_to_value(arena, vs, arg2, callStack, &isError);
+    constant_value_t constantValExponent = node_constant_to_value(arena, vs, argExponent, callStack, &isError);
     if (isError)
       return NULL;
-    if (exponentConst.type != CVT_INTEGER)
+    if (constantValExponent.type != CVT_INTEGER)
     {
-      E_ERROR_EX(arg2->pos, "Function %s(): Invalid type! Expected an integer as an argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(argExponent->pos, "Function %s(): Invalid type! The exponent must be an integer!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_float(ldexpl(value, exponentConst.as.integerValue)));
+
+    return node_constant(arena, pos, node_constant_float(ldexpl(value, constantValExponent.as.integerValue)));
   }
   case FT_SIN:
   {
@@ -5022,85 +5026,25 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     return node_constant(arena, pos, node_constant_float(log10l(value)));
   }
-  case FT_SUML:
+  case FT_LENL:
   {
     if (args->count != 1)
     {
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg)
+    node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argList)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
     if (isError)
       return NULL;
-    if (constValue.type != CVT_LIST)
+    if (constValList.type != CVT_LIST)
     {
-      E_ERROR_EX(arg->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_add, callStack, &isError);
-  }
-  case FT_PRODL:
-  {
-    if (args->count != 1)
-    {
-      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg)
-      return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
-    if (constValue.type != CVT_LIST)
-    {
-      E_ERROR_EX(arg->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_mul, callStack, &isError);
-  }
-  case FT_MINL:
-  {
-    if (args->count != 1)
-    {
-      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg)
-      return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
-    if (constValue.type != CVT_LIST)
-    {
-      E_ERROR_EX(arg->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_min, callStack, &isError);
-  }
-  case FT_MAXL:
-  {
-    if (args->count != 1)
-    {
-      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg)
-      return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
-    if (constValue.type != CVT_LIST)
-    {
-      E_ERROR_EX(arg->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
-      return NULL;
-    }
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValue.as.list, constant_value_max, callStack, &isError);
+    return node_constant(arena, pos, node_constant_integer(constValList.as.list.count));
   }
   case FT_RANGEL:
   {
@@ -5110,38 +5054,45 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       return NULL;
     }
 
-    node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg1)
+    node_t *argLength = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argLength)
       return NULL;
-    constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
+    constant_value_t constValLength = node_constant_to_value(arena, vs, argLength, callStack, &isError);
     if (isError)
       return NULL;
-    if (constValue1.type != CVT_INTEGER || constValue1.as.integerValue < 0)
+    if (constValLength.type != CVT_INTEGER)
     {
-      E_ERROR_EX(arg1->pos, "Function %s(): Invalid type! Item count of new list must be a positive integer!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(argLength->pos, "Function %s(): Invalid type! 'n' must be an integer!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    if (constValLength.as.integerValue < 1)
+    {
+      E_ERROR_EX(argLength->pos, "Function %s(): Invalid value! 'n' has to be at least 1!", functionTypeIdentifiers[ft]);
       return NULL;
     }
 
-    size_t count = (size_t)constValue1.as.integerValue;
+    // Minimum list length is 1.
+    size_t length = (size_t)constValLength.as.integerValue;
+    assert(length > 0);
 
-    node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
-    if (!arg1)
+    node_t *argValue = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!argValue)
       return NULL;
-    constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
+    constant_value_t constValue = node_constant_to_value(arena, vs, argValue, callStack, &isError);
     if (isError)
       return NULL;
     // Only numbers allowed in lists.
-    if (!const_val_type_is_number(constValue2.type))
+    if (!const_val_type_is_number(constValue.type))
     {
-      E_ERROR_EX(arg2->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(argValue->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
       return NULL;
     }
 
     list_constant_value_t resultList = {0};
 
-    for (size_t i = 0; i < count; ++i)
+    for (size_t i = 0; i < length; ++i)
     {
-      node_t *resNode = node_constant(arena, pos, base_node_constant(constValue2));
+      node_t *resNode = node_constant(arena, pos, base_node_constant(constValue));
       if (!resNode)
       {
         E_ERROR(pos, "Memory-Error while generating list!");
@@ -5150,27 +5101,327 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       list_const_val_append(arena, &resultList, resNode);
     }
 
+    assert(!list_const_val_empty(&resultList));
     return node_constant(arena, pos, node_constant_list(resultList));
   }
-  case FT_COUNTL:
+  case FT_LINESPACEL:
+  {
+    if (args->count != 3)
+    {
+      E_ERROR_EX(pos, "%s() takes three arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    node_t *argStart = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argStart)
+      return NULL;
+    constant_value_t constValStart = node_constant_to_value(arena, vs, argStart, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValStart.type))
+    {
+      E_ERROR_EX(argStart->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    node_t *argEnd = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!argEnd)
+      return NULL;
+    constant_value_t constValEnd = node_constant_to_value(arena, vs, argEnd, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValEnd.type))
+    {
+      E_ERROR_EX(argEnd->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    node_t *argLength = ast_eval_ex(arena, vs, args->items[2], callStack);
+    if (!argLength)
+      return NULL;
+    constant_value_t constValLength = node_constant_to_value(arena, vs, argLength, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValLength.type != CVT_INTEGER)
+    {
+      E_ERROR_EX(argLength->pos, "Function %s(): Invalid type! 'n' must be an integer!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    if (constValLength.as.integerValue < 1)
+    {
+      E_ERROR_EX(argLength->pos, "Function %s(): Invalid value! 'n' has to be at least 1!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    // Minimum list length is 1.
+    int64_t length = constValLength.as.integerValue;
+    assert(length > 0);
+
+    bool allLong = (constValStart.type == CVT_INTEGER && constValEnd.type == CVT_INTEGER) &&
+                   (length == 1 || ((constValEnd.as.integerValue - constValStart.as.integerValue) % (length - 1) == 0));
+
+    list_constant_value_t resultList = {0};
+
+    if (length == 1)
+    {
+      node_t *resNode = node_constant(arena, pos, base_node_constant(constValStart));
+      if (!resNode)
+      {
+        E_ERROR(pos, "Memory-Error while generating list!");
+        return NULL;
+      }
+      list_const_val_append(arena, &resultList, resNode);
+    }
+    else if (allLong)
+    {
+      int64_t start = constValStart.as.integerValue;
+      int64_t end = constValEnd.as.integerValue;
+      int64_t step = (end - start) / (length - 1);
+      for (int64_t i = 0; i < length; ++i)
+      {
+        node_t *resNode = node_constant(arena, pos, node_constant_integer(start + i * step));
+        if (!resNode)
+        {
+          E_ERROR(pos, "Memory-Error while generating list!");
+          return NULL;
+        }
+        list_const_val_append(arena, &resultList, resNode);
+      }
+    }
+    else
+    {
+      double64_t start = constant_value_to_floating_point_num(constValStart, &error);
+      if (error != CVDC_OK)
+      {
+        handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
+        return NULL;
+      }
+      double64_t end = constant_value_to_floating_point_num(constValEnd, &error);
+      if (error != CVDC_OK)
+      {
+        handle_constant_value_to_floating_point_num_error_codes(argEnd->pos, error);
+        return NULL;
+      }
+      double64_t span = end - start;
+      for (int64_t i = 0; i < length; ++i)
+      {
+        double64_t t = (double64_t)i / (double64_t)(length - 1);
+        node_t *resNode = node_constant(arena, pos, node_constant_float(start + t * span));
+        if (!resNode)
+        {
+          E_ERROR(pos, "Memory-Error while generating list!");
+          return NULL;
+        }
+        list_const_val_append(arena, &resultList, resNode);
+      }
+    }
+
+    assert(!list_const_val_empty(&resultList));
+    return node_constant(arena, pos, node_constant_list(resultList));
+  }
+  case FT_STEPL:
+  {
+    if (args->count != 3)
+    {
+      E_ERROR_EX(pos, "%s() takes three arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    node_t *argStart = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argStart)
+      return NULL;
+    constant_value_t constValStart = node_constant_to_value(arena, vs, argStart, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValStart.type))
+    {
+      E_ERROR_EX(argStart->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    node_t *argEnd = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!argEnd)
+      return NULL;
+    constant_value_t constValEnd = node_constant_to_value(arena, vs, argEnd, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValEnd.type))
+    {
+      E_ERROR_EX(argEnd->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    node_t *argStep = ast_eval_ex(arena, vs, args->items[2], callStack);
+    if (!argStep)
+      return NULL;
+    constant_value_t constValStep = node_constant_to_value(arena, vs, argStep, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValStep.type))
+    {
+      E_ERROR_EX(argStep->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+
+    // TODO: Implement!
+    UNREACHABLE("Not implemented yet!");
+
+    // bool isLongSeq = constValStart.type == CVT_INTEGER && constValStep.type == CVT_INTEGER;
+
+    // const double eps = 1e-12;
+    // int64_t n = floor(((end - start)))
+
+    // list_constant_value_t resultList = {0};
+
+    // if (length == 1)
+    // {
+    //   node_t *resNode = node_constant(arena, pos, base_node_constant(constValStart));
+    //   if (!resNode)
+    //   {
+    //     E_ERROR(pos, "Memory-Error while generating list!");
+    //     return NULL;
+    //   }
+    //   list_const_val_append(arena, &resultList, resNode);
+    // }
+    // else if (allLong)
+    // {
+    //   int64_t start = constValStart.as.integerValue;
+    //   int64_t end = constValEnd.as.integerValue;
+    //   int64_t step = (end - start) / (length - 1);
+    //   for (int64_t i = 0; i < length; ++i)
+    //   {
+    //     node_t *resNode = node_constant(arena, pos, node_constant_integer(start + i * step));
+    //     if (!resNode)
+    //     {
+    //       E_ERROR(pos, "Memory-Error while generating list!");
+    //       return NULL;
+    //     }
+    //     list_const_val_append(arena, &resultList, resNode);
+    //   }
+    // }
+    // else
+    // {
+    //   double64_t start = constant_value_to_floating_point_num(constValStart, &error);
+    //   if (error != CVDC_OK)
+    //   {
+    //     handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
+    //     return NULL;
+    //   }
+    //   double64_t end = constant_value_to_floating_point_num(constValEnd, &error);
+    //   if (error != CVDC_OK)
+    //   {
+    //     handle_constant_value_to_floating_point_num_error_codes(argEnd->pos, error);
+    //     return NULL;
+    //   }
+    //   double64_t span = end - start;
+    //   for (int64_t i = 0; i < length; ++i)
+    //   {
+    //     double64_t t = (double64_t)i / (double64_t)(length - 1);
+    //     node_t *resNode = node_constant(arena, pos, node_constant_float(start + t * span));
+    //     if (!resNode)
+    //     {
+    //       E_ERROR(pos, "Memory-Error while generating list!");
+    //       return NULL;
+    //     }
+    //     list_const_val_append(arena, &resultList, resNode);
+    //   }
+    // }
+
+    // assert(!list_const_val_empty(&resultList));
+    // return node_constant(arena, pos, node_constant_list(resultList));
+  }
+  case FT_SUML:
   {
     if (args->count != 1)
     {
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
-    if (!arg)
+    node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argList)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
+    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
     if (isError)
       return NULL;
-    if (constValue.type != CVT_LIST)
+    if (constValList.type != CVT_LIST)
     {
-      E_ERROR_EX(arg->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    return node_constant(arena, pos, node_constant_integer(constValue.as.list.count));
+    list_constant_value_t *list = &constValList.as.list;
+    assert(!list_const_val_empty(list));
+    return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_add, callStack, &isError);
+  }
+  case FT_PRODL:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argList)
+      return NULL;
+    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValList.type != CVT_LIST)
+    {
+      E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    list_constant_value_t *list = &constValList.as.list;
+    assert(!list_const_val_empty(list));
+    return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_mul, callStack, &isError);
+  }
+  case FT_MINL:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argList)
+      return NULL;
+    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValList.type != CVT_LIST)
+    {
+      E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    list_constant_value_t *list = &constValList.as.list;
+    assert(!list_const_val_empty(list));
+    return ast_eval_list_summation_to_number(arena, vs, pos, &constValList.as.list, constant_value_min, callStack, &isError);
+  }
+  case FT_MAXL:
+  {
+    if (args->count != 1)
+    {
+      E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argList)
+      return NULL;
+    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValList.type != CVT_LIST)
+    {
+      E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    list_constant_value_t *list = &constValList.as.list;
+    assert(!list_const_val_empty(list));
+    return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_max, callStack, &isError);
   }
   case FT_COUNT:
   case FT_INVALID:
