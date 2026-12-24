@@ -5241,6 +5241,12 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(argStart->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
       return NULL;
     }
+    double64_t start = constant_value_to_floating_point_num(constValStart, &error);
+    if (error != CVDC_OK)
+    {
+      handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
+      return NULL;
+    }
 
     node_t *argEnd = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!argEnd)
@@ -5252,6 +5258,12 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     if (!const_val_type_is_number(constValEnd.type))
     {
       E_ERROR_EX(argEnd->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    double64_t end = constant_value_to_floating_point_num(constValEnd, &error);
+    if (error != CVDC_OK)
+    {
+      handle_constant_value_to_floating_point_num_error_codes(argEnd->pos, error);
       return NULL;
     }
 
@@ -5267,73 +5279,64 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(argStep->pos, "Function %s(): Invalid type! Lists can only store numbers.", functionTypeIdentifiers[ft]);
       return NULL;
     }
+    double64_t step = constant_value_to_floating_point_num(constValStep, &error);
+    if (error != CVDC_OK)
+    {
+      handle_constant_value_to_floating_point_num_error_codes(argStep->pos, error);
+      return NULL;
+    }
 
-    // TODO: Implement!
-    UNREACHABLE("Not implemented yet!");
+    if (step == 0.0)
+    {
+      E_ERROR_EX(argStep->pos, "Function %s(): Invalid value! 'step' must be greater or smaller than 0.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    if ((step > 0.0 && start > end) || (step < 0.0 && start < end))
+    {
+      E_ERROR_EX(argStart->pos, "Function %s(): Invalid interval-direction! If 'step' is positive, 'start' must be smaller than 'end', else the other way around.", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
 
-    // bool isLongSeq = constValStart.type == CVT_INTEGER && constValStep.type == CVT_INTEGER;
+    bool isLongSeq = constValStart.type == CVT_INTEGER && constValStep.type == CVT_INTEGER;
+    const double eps = 1e-12;
+    int64_t length = (int64_t)floor(((end - start) / step) + eps) + 1;
+    if (length < 1)
+      length = 1;
+    assert(length > 0);
 
-    // const double eps = 1e-12;
-    // int64_t n = floor(((end - start)))
+    list_constant_value_t resultList = {0};
 
-    // list_constant_value_t resultList = {0};
+    if (isLongSeq)
+    {
+      int64_t start = constValStart.as.integerValue;
+      int64_t step = constValStep.as.integerValue;
+      for (int64_t i = 0; i < length; ++i)
+      {
+        node_t *resNode = node_constant(arena, pos, node_constant_integer(start + i * step));
+        if (!resNode)
+        {
+          E_ERROR(pos, "Memory-Error while generating list!");
+          return NULL;
+        }
+        list_const_val_append(arena, &resultList, resNode);
+      }
+    }
+    else
+    {
+      for (int64_t i = 0; i < length; ++i)
+      {
+        node_t *resNode = node_constant(arena, pos, node_constant_float(start + (double64_t)i * step));
+        if (!resNode)
+        {
+          E_ERROR(pos, "Memory-Error while generating list!");
+          return NULL;
+        }
+        list_const_val_append(arena, &resultList, resNode);
+      }
+    }
 
-    // if (length == 1)
-    // {
-    //   node_t *resNode = node_constant(arena, pos, base_node_constant(constValStart));
-    //   if (!resNode)
-    //   {
-    //     E_ERROR(pos, "Memory-Error while generating list!");
-    //     return NULL;
-    //   }
-    //   list_const_val_append(arena, &resultList, resNode);
-    // }
-    // else if (allLong)
-    // {
-    //   int64_t start = constValStart.as.integerValue;
-    //   int64_t end = constValEnd.as.integerValue;
-    //   int64_t step = (end - start) / (length - 1);
-    //   for (int64_t i = 0; i < length; ++i)
-    //   {
-    //     node_t *resNode = node_constant(arena, pos, node_constant_integer(start + i * step));
-    //     if (!resNode)
-    //     {
-    //       E_ERROR(pos, "Memory-Error while generating list!");
-    //       return NULL;
-    //     }
-    //     list_const_val_append(arena, &resultList, resNode);
-    //   }
-    // }
-    // else
-    // {
-    //   double64_t start = constant_value_to_floating_point_num(constValStart, &error);
-    //   if (error != CVDC_OK)
-    //   {
-    //     handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
-    //     return NULL;
-    //   }
-    //   double64_t end = constant_value_to_floating_point_num(constValEnd, &error);
-    //   if (error != CVDC_OK)
-    //   {
-    //     handle_constant_value_to_floating_point_num_error_codes(argEnd->pos, error);
-    //     return NULL;
-    //   }
-    //   double64_t span = end - start;
-    //   for (int64_t i = 0; i < length; ++i)
-    //   {
-    //     double64_t t = (double64_t)i / (double64_t)(length - 1);
-    //     node_t *resNode = node_constant(arena, pos, node_constant_float(start + t * span));
-    //     if (!resNode)
-    //     {
-    //       E_ERROR(pos, "Memory-Error while generating list!");
-    //       return NULL;
-    //     }
-    //     list_const_val_append(arena, &resultList, resNode);
-    //   }
-    // }
-
-    // assert(!list_const_val_empty(&resultList));
-    // return node_constant(arena, pos, node_constant_list(resultList));
+    assert(!list_const_val_empty(&resultList));
+    return node_constant(arena, pos, node_constant_list(resultList));
   }
   case FT_SUML:
   {
