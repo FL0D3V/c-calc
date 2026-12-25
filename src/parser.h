@@ -49,6 +49,7 @@ typedef enum
   NT_UNARY,
   NT_POSTFIX,
   NT_TERNARY,
+  NT_RANGE_OP,
   NT_CONSTANT,
   NT_BINOP,
   NT_FUNCTION,
@@ -57,13 +58,14 @@ typedef enum
   NT_COUNT
 } e_node_type;
 
-static_assert(NT_COUNT == 8, "Amount of node-types has changed!");
+static_assert(NT_COUNT == 9, "Amount of node-types has changed!");
 
 const char *nodeTypeNames[NT_COUNT] = {
     [NT_EXPR_HEADER] = "header",
     [NT_UNARY] = "unary",
     [NT_POSTFIX] = "postfix",
     [NT_TERNARY] = "ternary",
+    [NT_RANGE_OP] = "list-range",
     [NT_CONSTANT] = "constant",
     [NT_BINOP] = "operator",
     [NT_FUNCTION] = "function",
@@ -410,6 +412,13 @@ typedef struct
 
 typedef struct
 {
+  node_t *start;
+  node_t *end;
+  node_t *step;
+} node_range_op_t;
+
+typedef struct
+{
   string_view_t input;
   node_t *child;
 } node_expression_header_t;
@@ -421,6 +430,7 @@ typedef union
   node_unary_t unary;
   node_postfix_t postfix;
   node_ternary_t ternary;
+  node_range_op_t rangeOp;
   node_binop_t binop;
   node_paren_t paren;
   node_func_t func;
@@ -521,6 +531,23 @@ node_t *node_ternary(arena_t *arena, line_pos_t pos, node_t *condition, node_t *
       .condition = condition,
       .trueBranch = trueBranch,
       .falseBranch = falseBranch,
+  };
+  return node;
+}
+
+node_t *node_range_op(arena_t *arena, line_pos_t pos, node_t *start, node_t *end, node_t *step)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(start);
+  ASSERT_NULL(end);
+  node_t *node = base_node(arena, pos, NT_RANGE_OP);
+  if (!node)
+    return NULL;
+  node->as.rangeOp = (node_range_op_t){
+      .start = start,
+      .end = end,
+      // Can be null depending on if the user specified a specific step size. Else it will be 1 or -1 depending on the direction specified.
+      .step = step,
   };
   return node;
 }
@@ -2503,32 +2530,6 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
   return node;
 }
 
-// TODO: Rethink!
-node_t *parse_range_result(arena_t *arena, line_pos_t pos, node_t *start, node_t *end, node_t *step)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(start);
-  ASSERT_NULL(end);
-  node_func_args_t funcArgs = {0};
-  if (step)
-  {
-    node_func_args_append(arena, &funcArgs, start);
-    node_func_args_append(arena, &funcArgs, step);
-    node_func_args_append(arena, &funcArgs, end);
-  }
-  else
-  {
-    node_func_args_append(arena, &funcArgs, start);
-    node_func_args_append(arena, &funcArgs, end);
-    node_func_args_append(arena, &funcArgs,
-                          node_ternary(arena, pos,
-                                       node_binop(arena, pos, OP_SMALLER_THAN_OR_EQUALS, start, end),
-                                       node_constant(arena, pos, node_constant_integer(1)),
-                                       node_constant(arena, pos, node_constant_integer(-1))));
-  }
-  return node_func(arena, pos, node_func_buildin(FT_STEPL, funcArgs));
-}
-
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
 {
   ASSERT_NULL(arena);
@@ -2569,22 +2570,22 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
 
     lex_seek(lexer);
 
-    if (lex_at_end(lexer))
-    {
-      *isError = true;
-      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
-      return NULL;
-    }
-
     if (opType == OP_RANGE)
     {
+      if (lex_at_end(lexer))
+      {
+        *isError = true;
+        S_ERROR(lex_last_line_pos(lexer), "Expected the end expression!");
+        return NULL;
+      }
+
       node_t *second = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
       if (!second || *isError)
       {
         if (!*isError)
         {
           *isError = true;
-          S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
+          S_ERROR(lex_last_line_pos(lexer), "Expected the end expression!");
         }
         return NULL;
       }
@@ -2600,7 +2601,7 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
           if (!*isError)
           {
             *isError = true;
-            S_ERROR(lex_last_line_pos(lexer), "Invalid expression!");
+            S_ERROR(lex_last_line_pos(lexer), "Expected the end expression!");
           }
           return NULL;
         }
@@ -2608,13 +2609,23 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
         if (!lex_at_end(lexer) && lex_current_is_specific_operator(lexer, OP_RANGE))
         {
           *isError = true;
-          S_ERROR(lex_last_line_pos(lexer), "Invalid range operator usage! Valid only for 'START .. END', or 'START .. END .. STEP-SIZE'.");
+          S_ERROR(lex_last_line_pos(lexer), "Invalid range operator usage! Valid only for 'START .. END', or 'START .. STEP .. END'.");
           return NULL;
         }
       }
 
-      lhs = parse_range_result(arena, opTok->pos, lhs, second, third);
+      if (third)
+        lhs = node_range_op(arena, opTok->pos, lhs, third, second);
+      else
+        lhs = node_range_op(arena, opTok->pos, lhs, second, third);
       continue;
+    }
+
+    if (lex_at_end(lexer))
+    {
+      *isError = true;
+      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the operator!");
+      return NULL;
     }
 
     node_t *rhs = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
@@ -4478,6 +4489,7 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
   {
     node_t *currNode = list_const_val_at(list, i);
     ASSERT_NULL(currNode);
+    assert(currNode->type == NT_CONSTANT && currNode->as.constant.type == CN_VALUE);
     constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, isError);
     if (*isError)
       return NULL;
@@ -4498,6 +4510,81 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
     lastPos = currNode->pos;
   }
   return node_constant(arena, pos, base_node_constant(result));
+}
+
+node_t *ast_eval_step_list_func(arena_t *arena, line_pos_t pos, constant_value_t constValStart, constant_value_t constValEnd, constant_value_t constValStep, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(isError);
+  e_constant_value_to_double_err_type error = CVDC_OK;
+  assert(const_val_type_is_number(constValStart.type));
+  double64_t start = constant_value_to_floating_point_num(constValStart, &error);
+  if (error != CVDC_OK)
+  {
+    handle_constant_value_to_floating_point_num_error_codes(pos, error);
+    return NULL;
+  }
+  assert(const_val_type_is_number(constValEnd.type));
+  double64_t end = constant_value_to_floating_point_num(constValEnd, &error);
+  if (error != CVDC_OK)
+  {
+    handle_constant_value_to_floating_point_num_error_codes(pos, error);
+    return NULL;
+  }
+  assert(const_val_type_is_number(constValStep.type));
+  double64_t step = constant_value_to_floating_point_num(constValStep, &error);
+  if (error != CVDC_OK)
+  {
+    handle_constant_value_to_floating_point_num_error_codes(pos, error);
+    return NULL;
+  }
+  if (step == 0.0)
+  {
+    E_ERROR(pos, "Step must be greater or smaller than zero.");
+    return NULL;
+  }
+  if ((step > 0.0 && start > end) || (step < 0.0 && start < end))
+  {
+    E_ERROR(pos, "Invalid direction! If step is positive, start must be smaller than end, else the other way around.");
+    return NULL;
+  }
+  bool isLongSeq = constValStart.type == CVT_INTEGER && constValStep.type == CVT_INTEGER;
+  const double eps = 1e-12;
+  int64_t length = (int64_t)floor(((end - start) / step) + eps) + 1;
+  if (length < 1)
+    length = 1;
+  assert(length > 0);
+  list_constant_value_t resultList = {0};
+  if (isLongSeq)
+  {
+    int64_t start = constValStart.as.integerValue;
+    int64_t step = constValStep.as.integerValue;
+    for (int64_t i = 0; i < length; ++i)
+    {
+      node_t *resNode = node_constant(arena, pos, node_constant_integer(start + i * step));
+      if (!resNode)
+      {
+        E_ERROR(pos, "Memory-Error while generating list!");
+        return NULL;
+      }
+      list_const_val_append(arena, &resultList, resNode);
+    }
+  }
+  else
+  {
+    for (int64_t i = 0; i < length; ++i)
+    {
+      node_t *resNode = node_constant(arena, pos, node_constant_float(start + (double64_t)i * step));
+      if (!resNode)
+      {
+        E_ERROR(pos, "Memory-Error while generating list!");
+        return NULL;
+      }
+      list_const_val_append(arena, &resultList, resNode);
+    }
+  }
+  assert(!list_const_val_empty(&resultList));
+  return node_constant(arena, pos, node_constant_list(resultList));
 }
 
 node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack)
@@ -5367,50 +5454,11 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     if ((step > 0.0 && start > end) || (step < 0.0 && start < end))
     {
-      E_ERROR_EX(argStart->pos, "Function %s(): Invalid interval-direction! If 'step' is positive, 'start' must be smaller than 'end', else the other way around.", functionTypeIdentifiers[ft]);
+      E_ERROR_EX(argStep->pos, "Function %s(): Invalid interval-direction! If 'step' is positive, 'start' must be smaller than 'end', else the other way around.", functionTypeIdentifiers[ft]);
       return NULL;
     }
 
-    bool isLongSeq = constValStart.type == CVT_INTEGER && constValStep.type == CVT_INTEGER;
-    const double eps = 1e-12;
-    int64_t length = (int64_t)floor(((end - start) / step) + eps) + 1;
-    if (length < 1)
-      length = 1;
-    assert(length > 0);
-
-    list_constant_value_t resultList = {0};
-
-    if (isLongSeq)
-    {
-      int64_t start = constValStart.as.integerValue;
-      int64_t step = constValStep.as.integerValue;
-      for (int64_t i = 0; i < length; ++i)
-      {
-        node_t *resNode = node_constant(arena, pos, node_constant_integer(start + i * step));
-        if (!resNode)
-        {
-          E_ERROR(pos, "Memory-Error while generating list!");
-          return NULL;
-        }
-        list_const_val_append(arena, &resultList, resNode);
-      }
-    }
-    else
-    {
-      for (int64_t i = 0; i < length; ++i)
-      {
-        node_t *resNode = node_constant(arena, pos, node_constant_float(start + (double64_t)i * step));
-        if (!resNode)
-        {
-          E_ERROR(pos, "Memory-Error while generating list!");
-          return NULL;
-        }
-        list_const_val_append(arena, &resultList, resNode);
-      }
-    }
-
-    assert(!list_const_val_empty(&resultList));
-    return node_constant(arena, pos, node_constant_list(resultList));
+    return ast_eval_step_list_func(arena, pos, constValStart, constValEnd, constValStep, &isError);
   }
   case FT_SUML:
   {
@@ -5660,6 +5708,92 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
     }
 
     return node_constant(arena, resultPos, base_node_constant(result));
+  }
+  case NT_RANGE_OP:
+  {
+    node_range_op_t *rangeOp = &expr->as.rangeOp;
+
+    ASSERT_NULL(rangeOp->start);
+    ASSERT_NULL(rangeOp->end);
+
+    e_constant_value_to_double_err_type error = CVDC_OK;
+
+    node_t *argStart = ast_eval_ex(arena, vs, rangeOp->start, callStack);
+    if (!argStart)
+      return NULL;
+    constant_value_t constValStart = node_constant_to_value(arena, vs, argStart, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValStart.type))
+    {
+      E_ERROR(argStart->pos, "Invalid type! Lists can only store numbers.");
+      return NULL;
+    }
+    double64_t start = constant_value_to_floating_point_num(constValStart, &error);
+    if (error != CVDC_OK)
+    {
+      handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
+      return NULL;
+    }
+
+    node_t *argEnd = ast_eval_ex(arena, vs, rangeOp->end, callStack);
+    if (!argEnd)
+      return NULL;
+    constant_value_t constValEnd = node_constant_to_value(arena, vs, argEnd, callStack, &isError);
+    if (isError)
+      return NULL;
+    // Only numbers allowed in lists.
+    if (!const_val_type_is_number(constValEnd.type))
+    {
+      E_ERROR(argEnd->pos, "Invalid type! Lists can only store numbers.");
+      return NULL;
+    }
+    double64_t end = constant_value_to_floating_point_num(constValEnd, &error);
+    if (error != CVDC_OK)
+    {
+      handle_constant_value_to_floating_point_num_error_codes(argEnd->pos, error);
+      return NULL;
+    }
+
+    constant_value_t constValStep = {0};
+
+    if (rangeOp->step)
+    {
+      node_t *argStep = ast_eval_ex(arena, vs, rangeOp->step, callStack);
+      if (!argStep)
+        return NULL;
+      constValStep = node_constant_to_value(arena, vs, argStep, callStack, &isError);
+      if (isError)
+        return NULL;
+      // Only numbers allowed in lists.
+      if (!const_val_type_is_number(constValStep.type))
+      {
+        E_ERROR(argStep->pos, "Invalid type! Lists can only store numbers.");
+        return NULL;
+      }
+      double64_t step = constant_value_to_floating_point_num(constValStep, &error);
+      if (error != CVDC_OK)
+      {
+        handle_constant_value_to_floating_point_num_error_codes(argStep->pos, error);
+        return NULL;
+      }
+
+      if (step == 0.0)
+      {
+        E_ERROR(argStep->pos, "Invalid value! 'step' must be greater or smaller than 0.");
+        return NULL;
+      }
+      if ((step > 0.0 && start > end) || (step < 0.0 && start < end))
+      {
+        E_ERROR(argStep->pos, "Invalid interval-direction! If 'step' is positive, 'start' must be smaller than 'end', else the other way around.");
+        return NULL;
+      }
+    }
+    else
+      constValStep = start < end ? constant_value_integer(1) : constant_value_integer(-1);
+
+    return ast_eval_step_list_func(arena, expr->pos, constValStart, constValEnd, constValStep, &isError);
   }
   case NT_BINOP:
   {
@@ -6014,6 +6148,31 @@ void print_node_ex(arena_t *arena, node_variable_store_t *vs, node_t *node, bool
     print_node_ex(arena, vs, ternary->trueBranch, indented, depth + 1, callStack);
     printf(",%s", indented ? "\n" : " ");
     print_node_ex(arena, vs, ternary->falseBranch, indented, depth + 1, callStack);
+    if (indented)
+      printf("\n");
+    _PRINT_DEPTH_SPACES(indented, depth);
+    printf(")");
+  }
+  break;
+  case NT_RANGE_OP:
+  {
+    node_range_op_t *rangeOp = &node->as.rangeOp;
+
+    ASSERT_NULL(rangeOp->start);
+    ASSERT_NULL(rangeOp->end);
+
+    _PRINT_DEPTH_SPACES(indented, depth);
+    printf("%s(", nodeTypeNames[node->type]);
+    if (indented)
+      printf("\n");
+    print_node_ex(arena, vs, rangeOp->start, indented, depth + 1, callStack);
+    printf(",%s", indented ? "\n" : " ");
+    print_node_ex(arena, vs, rangeOp->end, indented, depth + 1, callStack);
+    if (rangeOp->step)
+    {
+      printf(",%s", indented ? "\n" : " ");
+      print_node_ex(arena, vs, rangeOp->step, indented, depth + 1, callStack);
+    }
     if (indented)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, depth);
