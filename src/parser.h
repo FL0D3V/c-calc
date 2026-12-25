@@ -3033,7 +3033,7 @@ bool is_constant_operator_op_err_code_error(e_constant_operator_op_err_type erro
   return error != COE_OK;
 }
 
-void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e_constant_operator_op_err_type error)
+void handle_constant_operator_op_error_codes_ex(line_pos_t lPos, line_pos_t rPos, e_constant_operator_op_err_type error, constant_value_t *arg)
 {
   switch (error)
   {
@@ -3061,7 +3061,13 @@ void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e
     E_ERROR(lPos, "Faculty of negativ numbers doesn't exist!");
     break;
   case COE_FACULTY_NUMBER_OVERFLOW:
-    E_ERROR_EX(lPos, "Integer-Overflow! Maximum value for faculty-calculations with this datatype is %llu (20!).", ULLONG_MAX);
+    if (arg)
+    {
+      assert(arg->type == CVT_INTEGER);
+      E_ERROR_EX(lPos, "Number-Overflow! Biggest possible faculty on this machine is '" INTEGER_PRINT_FORMAT "!'", arg->as.integerValue);
+    }
+    else
+      E_ERROR(lPos, "Number-Overflow! Max possible faculty index exceeded.");
     break;
   case COE_LIST_INDEX_OPERATION_ONLY_POSSIBLE_ON_LISTS:
     E_ERROR(lPos, "List-Index only possible on lists!");
@@ -3078,6 +3084,11 @@ void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e
   default:
     UNREACHABLE("Invalid constant-operator-op-err-type!");
   }
+}
+
+void handle_constant_operator_op_error_codes(line_pos_t lPos, line_pos_t rPos, e_constant_operator_op_err_type error)
+{
+  handle_constant_operator_op_error_codes_ex(lPos, rPos, error, NULL);
 }
 
 typedef constant_value_t (*constant_value_operator_func)(arena_t *arena, line_pos_t operatorPos, constant_value_t value, e_constant_operator_op_err_type *error);
@@ -3109,7 +3120,7 @@ constant_value_t constant_value_list_operator(arena_t *arena, line_pos_t operato
     constant_value_t resultConst = operatorFunc(arena, operatorPos, currConst, error);
     if (*error != COE_OK)
     {
-      handle_constant_operator_op_error_codes(currNode->pos, currNode->pos, *error);
+      handle_constant_operator_op_error_codes_ex(currNode->pos, currNode->pos, *error, &resultConst);
       *error = COE_ERROR_HANDLED_IN_LIST_FUNC;
       return constant_value_integer(0);
     }
@@ -3230,24 +3241,35 @@ constant_value_t constant_value_faculty(arena_t *arena, line_pos_t operatorPos, 
   {
   case CVT_INTEGER:
   {
-    int64_t input = value.as.integerValue;
-    if (input < 0)
+    int64_t n = value.as.integerValue;
+    if (n < 0)
     {
       *error = COE_FACULTY_NOT_POSSIBLE_WITH_VALUE_SMALLER_ZERO;
       return constant_value_integer(0);
     }
-    size_t n = (size_t)input;
-    uint64_t result = 1;
-    for (size_t i = 1; i <= n; ++i)
+
+    // 20 is max for int64_t
+    if (n <= 20)
     {
-      if (result > ULLONG_MAX / i)
+      int64_t res = 1;
+      for (int64_t i = 2; i <= n; ++i)
+        res *= i;
+      return constant_value_integer(res);
+    }
+
+    // Starts at 20!
+    double64_t res = 2432902008176640000.0L;
+    for (int64_t i = 21; i <= n; ++i)
+    {
+      res *= (double64_t)i;
+      if (isinf(res))
       {
         *error = COE_FACULTY_NUMBER_OVERFLOW;
-        return constant_value_integer(0);
+        return constant_value_integer(i - 1);
       }
-      result *= i;
     }
-    return constant_value_integer((int64_t)result);
+
+    return constant_value_float(res);
   }
   case CVT_BOOLEAN:
   case CVT_FLOAT:
@@ -5623,7 +5645,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       constant_value_t result = constant_value_faculty(arena, child->pos, valueConst, &error);
       if (is_constant_operator_op_err_code_error(error))
       {
-        handle_constant_operator_op_error_codes(child->pos, child->pos, error);
+        handle_constant_operator_op_error_codes_ex(child->pos, child->pos, error, &result);
         return NULL;
       }
 
