@@ -189,7 +189,7 @@ bool cstr_to_floating_point_num(const char *cstr, size_t length, double64_t *res
 {
   assert(cstr);
   assert(result);
-  char *endptr;
+  char *endptr = NULL;
   *result = strtold(cstr, &endptr);
   if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
     return false;
@@ -200,9 +200,7 @@ bool cstr_to_integer_num(const char *cstr, size_t length, int64_t *result)
 {
   assert(cstr);
   assert(result);
-  char *endptr;
-  // TODO: Rethink!
-  // *result = strtol(cstr, &endptr, 10);
+  char *endptr = NULL;
   *result = strtoll(cstr, &endptr, 0);
   if (!endptr || endptr == cstr || (size_t)(endptr - cstr) != length)
     return false;

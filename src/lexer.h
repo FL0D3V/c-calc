@@ -36,13 +36,14 @@ typedef enum
   OP_BIT_LEFT_SHIFT,  // <<
   OP_BIT_RIGHT_SHIFT, // >>
   // OTHER OPERATORS
-  OP_RANGE, // ..
+  OP_RANGE,   // ..
+  OP_TERNARY, // ?
 
   OP_COUNT,
   OP_INVALID
 } e_operator_type;
 
-static_assert(OP_COUNT == 20, "Amount of operator-types have changed");
+static_assert(OP_COUNT == 21, "Amount of operator-types have changed");
 
 const char *operatorTypeIdentifiers[OP_COUNT] = {
     // NUMBER OPERATORS
@@ -70,12 +71,13 @@ const char *operatorTypeIdentifiers[OP_COUNT] = {
     [OP_BIT_RIGHT_SHIFT] = ">>",
     // OTHER OPERATORS
     [OP_RANGE] = "..",
+    [OP_TERNARY] = "?",
 };
 
 // Exponents -> Mult / Divide -> Plus / Minus -> Boolean
 typedef enum
 {
-  BP_TERNARY,                     // '?', ':'
+  BP_TERNARY,                     // '?'
   BP_BOOLEAN_OR_OR,               // '||'
   BP_BOOLEAN_AND_AND,             // '&&'
   BP_BIT_OR,                      // '|'
@@ -94,6 +96,7 @@ typedef enum
 } e_precedence;
 
 const e_precedence operatorPrecedence[OP_COUNT] = {
+    [OP_TERNARY] = BP_TERNARY,
     [OP_OR_OR] = BP_BOOLEAN_OR_OR,
     [OP_AND_AND] = BP_BOOLEAN_AND_AND,
     [OP_BIT_OR] = BP_BIT_OR,
@@ -142,6 +145,7 @@ const bool operatorRightAssociative[OP_COUNT] = {
     [OP_BIT_RIGHT_SHIFT] = false,
     // OTHER OPERATORS
     [OP_RANGE] = false,
+    [OP_TERNARY] = true,
 };
 
 const char *operatorTypeNames[OP_COUNT] = {
@@ -170,6 +174,7 @@ const char *operatorTypeNames[OP_COUNT] = {
     [OP_BIT_RIGHT_SHIFT] = "bit-right-shift",
     // OTHER OPERATORS
     [OP_RANGE] = "list-range",
+    [OP_TERNARY] = "ternary-statement",
 };
 
 e_operator_type cstr_to_operator_type_ex(const char *cstr, size_t len)
@@ -757,23 +762,19 @@ typedef enum
   CLT_EQUALS, // =
   CLT_ARROW,  // => (TODO: Rethink! Maybe "->") -> Change in the tokenizer
   CLT_POINT,  // .
-  // TODO: Maybe remove because they got move to operators.
-  CLT_QUESTION_MARK, // ?
-  CLT_COLON,         // :
+  CLT_COLON,  // :
 
   CLT_COUNT,
   CLT_INVALID
 } e_common_literal_type;
 
-static_assert(CLT_COUNT == 6, "Amount of common-literal-types has changed!");
+static_assert(CLT_COUNT == 5, "Amount of common-literal-types has changed!");
 
 const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_EQUALS] = "=",
     [CLT_ARROW] = "=>",
     [CLT_COMMA] = ",",
     [CLT_POINT] = ".",
-    // TODO: Maybe remove!
-    [CLT_QUESTION_MARK] = "?",
     [CLT_COLON] = ":",
 };
 
@@ -782,8 +783,6 @@ const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_EQUALS] = "Equals",
     [CLT_ARROW] = "Arrow",
     [CLT_POINT] = "Point",
-    // TODO: Maybe remove!
-    [CLT_QUESTION_MARK] = "Question-Mark",
     [CLT_COLON] = "Colon",
 };
 

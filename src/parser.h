@@ -1481,12 +1481,12 @@ void print_variables(arena_t *arena, node_variable_store_t *vs, bool showValue, 
 node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
-node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError);
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_range_op(arena_t *arena, lexer_t *lexer, size_t *stackSize, line_pos_t pos, node_t *start, e_operator_type opType, bool *isError);
+node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, line_pos_t pos, node_t *statement, e_operator_type opType, bool *isError);
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError);
 node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError);
@@ -2447,7 +2447,7 @@ node_t *try_parse_range_op(arena_t *arena, lexer_t *lexer, size_t *stackSize, li
 // Example: (n <= 1) ? 1 : (n * fac(n - 1))
 // Example: n <= 1 ? 1 : n * fac(n - 1)
 // Example: 5 > 2 ? 4 > 1 ? 5 > 7 ? 10 : 5 > 8 ? (6 > 2 ? 20 : 30) : 5 > 6 ? 40 : 50 : 7 > 2 ? 60 : 70 : 8 > 9 ? 80 : 90
-node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError)
+node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, line_pos_t pos, node_t *statement, e_operator_type opType, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
@@ -2455,61 +2455,28 @@ node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stac
   ASSERT_NULL(statement);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
-
-  if (*isError)
-    return NULL;
-
-  if (lex_at_end(lexer))
-    return statement;
-
-  node_t *resultNode = statement;
-
-  token_t *ternaryStartToken = lex_current(lexer);
-
-  if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-    return resultNode;
-
-  if (!lex_can_peek(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
-    return NULL;
-  }
-
-  lex_seek(lexer);
+  assert(opType == OP_TERNARY);
 
   if (lex_at_end(lexer))
   {
     *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected the true branch!");
     return NULL;
   }
 
   ++(*stackSize);
-  node_t *lBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
-  if (!lBranchNode || *isError)
+  node_t *trueBranch = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
+  if (!trueBranch || *isError)
   {
-    *isError = true;
+    if (!*isError)
+    {
+      *isError = true;
+      S_ERROR(lex_last_line_pos(lexer), "Expected the true branch!");
+    }
     --(*stackSize);
     return NULL;
   }
   --(*stackSize);
-
-  while (!lex_at_end(lexer))
-  {
-    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-      break;
-
-    ++(*stackSize);
-    lBranchNode = try_parse_ternary_statement(arena, lexer, stackSize, lBranchNode, isError);
-    if (!lBranchNode || *isError)
-    {
-      *isError = true;
-      --(*stackSize);
-      return NULL;
-    }
-    --(*stackSize);
-  }
 
   if (lex_at_end(lexer))
   {
@@ -2528,7 +2495,7 @@ node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stac
   if (!lex_can_peek(lexer))
   {
     *isError = true;
-    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected the false branch!");
     return NULL;
   }
 
@@ -2537,41 +2504,22 @@ node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stac
   if (lex_at_end(lexer))
   {
     *isError = true;
-    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
+    S_ERROR(lex_last_line_pos(lexer), "Expected the false branch!");
     return NULL;
   }
 
-  ++(*stackSize);
-  node_t *rBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
-  if (!rBranchNode || *isError)
+  node_t *falseBranch = try_parse_binop(arena, lexer, stackSize, next_op_prec_by_type(opType), isError);
+  if (!falseBranch || *isError)
   {
-    *isError = true;
-    --(*stackSize);
-    return NULL;
-  }
-  --(*stackSize);
-
-  while (!lex_at_end(lexer))
-  {
-    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-      break;
-
-    ++(*stackSize);
-    rBranchNode = try_parse_ternary_statement(arena, lexer, stackSize, rBranchNode, isError);
-    if (!rBranchNode || *isError)
+    if (!*isError)
     {
       *isError = true;
-      --(*stackSize);
-      return NULL;
+      S_ERROR(lex_last_line_pos(lexer), "Expected the false branch!");
     }
-    --(*stackSize);
+    return NULL;
   }
 
-  resultNode = node_ternary(arena, ternaryStartToken->pos, resultNode, lBranchNode, rBranchNode);
-
-  ASSERT_NULL(resultNode);
-
-  return resultNode;
+  return node_ternary(arena, pos, statement, trueBranch, falseBranch);
 }
 
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
@@ -2625,6 +2573,16 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
       }
       continue;
     }
+    else if (opType == OP_TERNARY)
+    {
+      lhs = try_parse_ternary_statement(arena, lexer, stackSize, opTok->pos, lhs, opType, isError);
+      if (!lhs || *isError)
+      {
+        *isError = true;
+        return NULL;
+      }
+      continue;
+    }
 
     if (lex_at_end(lexer))
     {
@@ -2652,25 +2610,7 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
 
 node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
-  ++(*stackSize);
-  node_t *result = try_parse_binop(arena, lexer, stackSize, 0, isError);
-  if (!result || *isError)
-  {
-    *isError = true;
-    --(*stackSize);
-    return NULL;
-  }
-  --(*stackSize);
-
-  // TODO: Maybe move into try_parse_binop() and handle it like the range-operator.
-  result = try_parse_ternary_statement(arena, lexer, stackSize, result, isError);
-  if (!result || *isError)
-  {
-    *isError = true;
-    return NULL;
-  }
-
-  return result;
+  return try_parse_binop(arena, lexer, stackSize, 0, isError);
 }
 
 // Example input: "10 * 5 + PI"
@@ -2695,7 +2635,6 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   if (*isError)
     return NULL;
 
-  // TODO: Rethink! Hope that this catches all errors
   if (!root || !lex_at_end(lexer))
   {
     *isError = true;
@@ -2751,7 +2690,6 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   if (*isError)
     return NULL;
 
-  // TODO: Rethink! Hope that this catches all errors
   if (!root || !lex_at_end(lexer))
   {
     *isError = true;
@@ -4520,7 +4458,8 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
     }
     return node_constant(arena, pos, base_node_constant(result));
   }
-  case OP_RANGE: // Will be evaluated at a different place.
+  case OP_RANGE:   // Will be evaluated at a different place.
+  case OP_TERNARY: // Will be evaluated at a different place.
   case OP_COUNT:
   case OP_INVALID:
   default:
