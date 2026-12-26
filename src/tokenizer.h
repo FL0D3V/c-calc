@@ -396,12 +396,12 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
             ss_seek(ss);
         }
-        if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
-        {
-            tokenizer->isError = true;
-            T_ERROR_EX(ss_current_line_pos(ss), "'%c' is not a valid decimal character!", current);
-            return true;
-        }
+        // if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
+        // {
+        //     tokenizer->isError = true;
+        //     T_ERROR_EX(ss_current_line_pos(ss), "'%c' is not a valid decimal character!", current);
+        //     return true;
+        // }
         numType = decimalSeperatorFound ? NPT_DEC_FLOAT : NPT_DEC_INT;
     }
 
