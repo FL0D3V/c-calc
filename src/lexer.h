@@ -475,12 +475,13 @@ typedef enum
   FT_PRODL,
   FT_MINL,
   FT_MAXL,
+  FT_DOTL,
 
   FT_COUNT,
   FT_INVALID
 } e_function_type;
 
-static_assert(FT_COUNT == 33, "Amount of function-types has changed!");
+static_assert(FT_COUNT == 34, "Amount of function-types has changed!");
 
 const char *functionTypeIdentifiers[FT_COUNT] = {
     // Other
@@ -522,6 +523,7 @@ const char *functionTypeIdentifiers[FT_COUNT] = {
     [FT_PRODL] = "prodl",
     [FT_MINL] = "minl",
     [FT_MAXL] = "maxl",
+    [FT_DOTL] = "dotl",
 };
 
 const char *functionTypeNames[FT_COUNT] = {
@@ -564,6 +566,7 @@ const char *functionTypeNames[FT_COUNT] = {
     [FT_PRODL] = "List-Product",
     [FT_MINL] = "List-Min",
     [FT_MAXL] = "List-Max",
+    [FT_DOTL] = "Vector-Dot-Product",
 };
 
 const char *functionTypeDescriptions[FT_COUNT] = {
@@ -607,6 +610,7 @@ const char *functionTypeDescriptions[FT_COUNT] = {
     [FT_PRODL] = "Returns the product of all items inside the given list x.",
     [FT_MINL] = "Returns the smallest value inside the given list x.",
     [FT_MAXL] = "Returns the biggest value inside the given list x.",
+    [FT_DOTL] = "Returns the dot product of the two given vectors.",
 };
 
 e_function_type cstr_to_function_type_ex(const char *cstr, size_t len)
@@ -749,10 +753,11 @@ bool ss_is_paren(string_slice_t *ss)
 
 typedef enum
 {
-  CLT_COMMA,         // ,
-  CLT_EQUALS,        // =
-  CLT_ARROW,         // => (TODO: Rethink! Maybe "->") -> Change in the tokenizer
-  CLT_POINT,         // .
+  CLT_COMMA,  // ,
+  CLT_EQUALS, // =
+  CLT_ARROW,  // => (TODO: Rethink! Maybe "->") -> Change in the tokenizer
+  CLT_POINT,  // .
+  // TODO: Maybe remove because they got move to operators.
   CLT_QUESTION_MARK, // ?
   CLT_COLON,         // :
 
@@ -767,6 +772,7 @@ const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_ARROW] = "=>",
     [CLT_COMMA] = ",",
     [CLT_POINT] = ".",
+    // TODO: Maybe remove!
     [CLT_QUESTION_MARK] = "?",
     [CLT_COLON] = ":",
 };
@@ -776,6 +782,7 @@ const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_EQUALS] = "Equals",
     [CLT_ARROW] = "Arrow",
     [CLT_POINT] = "Point",
+    // TODO: Maybe remove!
     [CLT_QUESTION_MARK] = "Question-Mark",
     [CLT_COLON] = "Colon",
 };

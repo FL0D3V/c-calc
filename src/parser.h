@@ -2069,136 +2069,6 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   return resultNode;
 }
 
-// Example: (n <= 1) ? 1 : (n * fac(n - 1))
-// Example: n <= 1 ? 1 : n * fac(n - 1)
-// Example: 5 > 2 ? 4 > 1 ? 5 > 7 ? 10 : 5 > 8 ? (6 > 2 ? 20 : 30) : 5 > 6 ? 40 : 50 : 7 > 2 ? 60 : 70 : 8 > 9 ? 80 : 90
-node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  ASSERT_NULL(stackSize);
-  ASSERT_NULL(statement);
-  ASSERT_NULL(isError);
-  assert(lex_is_valid(lexer));
-
-  if (*isError)
-    return NULL;
-
-  if (lex_at_end(lexer))
-    return statement;
-
-  node_t *resultNode = statement;
-
-  token_t *ternaryStartToken = lex_current(lexer);
-
-  if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-    return resultNode;
-
-  if (!lex_can_peek(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
-    return NULL;
-  }
-
-  lex_seek(lexer);
-
-  if (lex_at_end(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
-    return NULL;
-  }
-
-  ++(*stackSize);
-  node_t *lBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
-  if (!lBranchNode || *isError)
-  {
-    *isError = true;
-    --(*stackSize);
-    return NULL;
-  }
-  --(*stackSize);
-
-  while (!lex_at_end(lexer))
-  {
-    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-      break;
-
-    ++(*stackSize);
-    lBranchNode = try_parse_ternary_statement(arena, lexer, stackSize, lBranchNode, isError);
-    if (!lBranchNode || *isError)
-    {
-      *isError = true;
-      --(*stackSize);
-      return NULL;
-    }
-    --(*stackSize);
-  }
-
-  if (lex_at_end(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_last_line_pos(lexer), "Expected a colon!");
-    return NULL;
-  }
-
-  if (lex_current_not_specific_literal(lexer, CLT_COLON))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected a colon!");
-    return NULL;
-  }
-
-  if (!lex_can_peek(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
-    return NULL;
-  }
-
-  lex_seek(lexer);
-
-  if (lex_at_end(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
-    return NULL;
-  }
-
-  ++(*stackSize);
-  node_t *rBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
-  if (!rBranchNode || *isError)
-  {
-    *isError = true;
-    --(*stackSize);
-    return NULL;
-  }
-  --(*stackSize);
-
-  while (!lex_at_end(lexer))
-  {
-    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
-      break;
-
-    ++(*stackSize);
-    rBranchNode = try_parse_ternary_statement(arena, lexer, stackSize, rBranchNode, isError);
-    if (!rBranchNode || *isError)
-    {
-      *isError = true;
-      --(*stackSize);
-      return NULL;
-    }
-    --(*stackSize);
-  }
-
-  resultNode = node_ternary(arena, ternaryStartToken->pos, resultNode, lBranchNode, rBranchNode);
-
-  ASSERT_NULL(resultNode);
-
-  return resultNode;
-}
-
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
   ASSERT_NULL(arena);
@@ -2526,8 +2396,6 @@ node_t *try_parse_range_op(arena_t *arena, lexer_t *lexer, size_t *stackSize, li
   assert(lex_is_valid(lexer));
   assert(opType == OP_RANGE);
 
-  node_t *result = start;
-
   if (lex_at_end(lexer))
   {
     *isError = true;
@@ -2571,11 +2439,139 @@ node_t *try_parse_range_op(arena_t *arena, lexer_t *lexer, size_t *stackSize, li
   }
 
   if (third)
-    result = node_range_op(arena, pos, result, third, second);
-  else
-    result = node_range_op(arena, pos, result, second, third);
+    return node_range_op(arena, pos, start, third, second);
 
-  return result;
+  return node_range_op(arena, pos, start, second, third);
+}
+
+// Example: (n <= 1) ? 1 : (n * fac(n - 1))
+// Example: n <= 1 ? 1 : n * fac(n - 1)
+// Example: 5 > 2 ? 4 > 1 ? 5 > 7 ? 10 : 5 > 8 ? (6 > 2 ? 20 : 30) : 5 > 6 ? 40 : 50 : 7 > 2 ? 60 : 70 : 8 > 9 ? 80 : 90
+node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *statement, bool *isError)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(lexer);
+  ASSERT_NULL(stackSize);
+  ASSERT_NULL(statement);
+  ASSERT_NULL(isError);
+  assert(lex_is_valid(lexer));
+
+  if (*isError)
+    return NULL;
+
+  if (lex_at_end(lexer))
+    return statement;
+
+  node_t *resultNode = statement;
+
+  token_t *ternaryStartToken = lex_current(lexer);
+
+  if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
+    return resultNode;
+
+  if (!lex_can_peek(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
+    return NULL;
+  }
+
+  lex_seek(lexer);
+
+  if (lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected the first ternary branch expression!");
+    return NULL;
+  }
+
+  ++(*stackSize);
+  node_t *lBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
+  if (!lBranchNode || *isError)
+  {
+    *isError = true;
+    --(*stackSize);
+    return NULL;
+  }
+  --(*stackSize);
+
+  while (!lex_at_end(lexer))
+  {
+    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
+      break;
+
+    ++(*stackSize);
+    lBranchNode = try_parse_ternary_statement(arena, lexer, stackSize, lBranchNode, isError);
+    if (!lBranchNode || *isError)
+    {
+      *isError = true;
+      --(*stackSize);
+      return NULL;
+    }
+    --(*stackSize);
+  }
+
+  if (lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_last_line_pos(lexer), "Expected a colon!");
+    return NULL;
+  }
+
+  if (lex_current_not_specific_literal(lexer, CLT_COLON))
+  {
+    *isError = true;
+    S_ERROR(lex_current_line_pos(lexer), "Expected a colon!");
+    return NULL;
+  }
+
+  if (!lex_can_peek(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
+    return NULL;
+  }
+
+  lex_seek(lexer);
+
+  if (lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR(lex_last_line_pos(lexer), "Expected a second ternary branch expression!");
+    return NULL;
+  }
+
+  ++(*stackSize);
+  node_t *rBranchNode = try_parse_binop(arena, lexer, stackSize, BP_TERNARY, isError);
+  if (!rBranchNode || *isError)
+  {
+    *isError = true;
+    --(*stackSize);
+    return NULL;
+  }
+  --(*stackSize);
+
+  while (!lex_at_end(lexer))
+  {
+    if (lex_current_not_specific_literal(lexer, CLT_QUESTION_MARK))
+      break;
+
+    ++(*stackSize);
+    rBranchNode = try_parse_ternary_statement(arena, lexer, stackSize, rBranchNode, isError);
+    if (!rBranchNode || *isError)
+    {
+      *isError = true;
+      --(*stackSize);
+      return NULL;
+    }
+    --(*stackSize);
+  }
+
+  resultNode = node_ternary(arena, ternaryStartToken->pos, resultNode, lBranchNode, rBranchNode);
+
+  ASSERT_NULL(resultNode);
+
+  return resultNode;
 }
 
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError)
@@ -5606,6 +5602,47 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     list_constant_value_t *list = &constValList.as.list;
     assert(!list_const_val_empty(list));
     return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_max, callStack, &isError);
+  }
+  case FT_DOTL:
+  {
+    if (args->count != 2)
+    {
+      E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    node_t *argList1 = ast_eval_ex(arena, vs, args->items[0], callStack);
+    if (!argList1)
+      return NULL;
+    constant_value_t constValList1 = node_constant_to_value(arena, vs, argList1, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValList1.type != CVT_LIST)
+    {
+      E_ERROR_EX(argList1->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    assert(!list_const_val_empty(&constValList1.as.list));
+    node_t *argList2 = ast_eval_ex(arena, vs, args->items[1], callStack);
+    if (!argList2)
+      return NULL;
+    constant_value_t constValList2 = node_constant_to_value(arena, vs, argList2, callStack, &isError);
+    if (isError)
+      return NULL;
+    if (constValList2.type != CVT_LIST)
+    {
+      E_ERROR_EX(argList2->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
+      return NULL;
+    }
+    assert(!list_const_val_empty(&constValList2.as.list));
+    e_constant_operator_op_err_type error = COE_OK;
+    constant_value_t result = constant_value_mul(arena, pos, constValList1, constValList2, &error);
+    if (is_constant_operator_op_err_code_error(error))
+    {
+      handle_constant_operator_op_error_codes(argList1->pos, argList2->pos, error);
+      return NULL;
+    }
+    assert(result.type == CVT_LIST && !list_const_val_empty(&result.as.list));
+    return ast_eval_list_summation_to_number(arena, vs, pos, &result.as.list, constant_value_add, callStack, &isError);
   }
   case FT_COUNT:
   case FT_INVALID:

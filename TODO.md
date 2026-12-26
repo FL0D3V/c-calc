@@ -47,6 +47,11 @@ All planned operators.
 - [X] '!': Faculty: x! -> 5! = 120
 - [x] '[x]': List-Item at index x: [1,2,3][1] = 2
 
+### Other operators
+
+- [X] '..': List-Range: 0..4 -> [0,1,2,3,4], 0..2..4 -> [0,2,4]
+- [x] '?:': Ternary statement: x < y ? x : y
+
 ### Operators
 
 - [X] '+': Add two numbers. Returns a number.
@@ -104,12 +109,15 @@ All planned functions. Some might need reconsiderations before implementation.
 - [X] atan2(x, y): Returns the angle theta from the conversion of rectangular coordinates (x, y) to polar coordinates (r, theta).
 - [X] ln(x): Returns the natural logarithm (base-e logarithm) of x.
 - [X] log10(x): Returns the common logarithm (base-10 logarithm) of x.
+- [X] lenl(x): Returns the number of items in the given list x.
 - [X] suml(x): Returns the summation of all items inside the list x.
 - [X] prodl(x): Returns the product of all items inside the list x.
 - [X] minl(x): Returns the smallest value inside the given list x.
 - [X] maxl(x): Returns the biggest value inside the given list x.
 - [X] rangel(n, x): Returns a list of length n with all values set to x.
-- [X] countl(x): Returns the count of items in the given list x.
+- [X] linespacel(start, end, n): Returns a list with n values, interpolated from start to including end.
+- [X] stepl(start, end, step): Returns a list with interpolated values from start to end with the given step-size.
+- [X] dotl(l1, l2): Returns the dot product of the two given vectors.
 - [ ] Example: integral(a, b, x => f(x)): Returns the ranged integral from a to b.
 - [ ] Example: maxr(a, b, x => f(x)): Returns the maximum between a and b.
 - [ ] Example: minr(a, b, x => f(x)): Returns the minimum between a and b.

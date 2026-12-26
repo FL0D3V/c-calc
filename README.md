@@ -77,6 +77,14 @@ A simple linux terminal calculator written in C which can parse a given mathemat
 
 <br>
 
+**What else is supported:**
+| **Operator** | **Description** | **Usage** | **Example** | **Returns** |
+|--|--|--|--|--|
+| **..** | The range operator. Used instead of stepl() to create interpolated lists from start to end with a stepsize of step. | 0..4 or 0..2..4 or 4..-2..0 | [0, 1, 2, 3, 4] or [0, 2, 4] or [4, 2, 0] | List |
+| **?:** | Ternary operator. Used for handling statements and different execution branches depending on a condition. | a > b ? a : b | fac(n) = n <= 1 ? 1 : n * fac(n - 1) | Not specific (Number/List/Boolean/..) |
+
+<br>
+
 **Implemented constants:**
 | **Usage** | **Description** |
 |--|--|
@@ -118,12 +126,15 @@ A simple linux terminal calculator written in C which can parse a given mathemat
 | **atan2(x, y)** | Returns the angle theta from the conversion of rectangular coordinates (x, y) to polar coordinates (r, theta). |
 | **ln(x)** | Returns the natural logarithm (base-e logarithm) of x. |
 | **log10(x)** | Returns the common logarithm (base-10 logarithm) of x. |
-| **suml(x)** | Returns the summation of all items inside the list x. |
-| **prodl(x)** | Returns the product of all items inside the list x. |
-| **minl(x)** | Returns the smallest value inside the given list x. |
-| **maxl(x)** | Returns the biggest value inside the given list x. |
-| **rangel(n, x)** | Returns a list of length n with all values set to x. |
-| **countl(x)** | Returns the count of items in the given list x. |
+| **lenl(l)** | Returns the length of the given list l. |
+| **rangel(n, x)** | Returns a list of length n where all values are set to x. |
+| **linespacel(start, end, n)** | Returns a list with n values, interpolated from start to including end. |
+| **stepl(start, end, step)** | Returns a list with interpolated values from start to end with the given step-size. |
+| **suml(l)** | Returns the summation of all items inside the list l. |
+| **prodl(l)** | Returns the product of all items inside the list l. |
+| **minl(l)** | Returns the smallest value inside the given list l. |
+| **maxl(l)** | Returns the biggest value inside the given list l. |
+| **dotl(l1, l2)** | Returns the dot product of the two given vectors. |
 
 <br>
 
