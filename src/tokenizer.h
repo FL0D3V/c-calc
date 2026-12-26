@@ -396,6 +396,7 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
 
             ss_seek(ss);
         }
+        // TODO: Rethink! Allows this to be valid: "2test", "10x", ... instead of for example: "2 * test", or "10 * x"
         // if (ss_in_range(ss) && (!isascii(current) || isalnum(current)))
         // {
         //     tokenizer->isError = true;

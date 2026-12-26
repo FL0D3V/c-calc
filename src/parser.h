@@ -2627,6 +2627,7 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
         *isError = true;
         return NULL;
       }
+      continue;
     }
 
     if (lex_at_end(lexer))
@@ -2673,13 +2674,6 @@ node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackS
     return NULL;
   }
 
-  // TODO: Rethink! Hope that this catches all errors
-  if (!result || !lex_at_end(lexer))
-  {
-    *isError = true;
-    S_ERROR_SV(lex_current_line_pos(lexer), "Unexpected token: '" SV_FMT "'", &lex_current(lexer)->in);
-  }
-
   return result;
 }
 
@@ -2704,6 +2698,13 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
 
   if (*isError)
     return NULL;
+
+  // TODO: Rethink! Hope that this catches all errors
+  if (!root || !lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR_SV(lex_current_line_pos(lexer), "Unexpected token: '" SV_FMT "'", &lex_current(lexer)->in);
+  }
 
   ASSERT_NULL(root);
 
@@ -2753,6 +2754,13 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
 
   if (*isError)
     return NULL;
+
+  // TODO: Rethink! Hope that this catches all errors
+  if (!root || !lex_at_end(lexer))
+  {
+    *isError = true;
+    S_ERROR_SV(lex_current_line_pos(lexer), "Unexpected token: '" SV_FMT "'", &lex_current(lexer)->in);
+  }
 
   ASSERT_NULL(root);
 

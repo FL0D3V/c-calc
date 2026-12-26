@@ -753,24 +753,22 @@ typedef enum
   CLT_EQUALS,        // =
   CLT_ARROW,         // => (TODO: Rethink! Maybe "->") -> Change in the tokenizer
   CLT_POINT,         // .
-  CLT_COLON,         // :
   CLT_QUESTION_MARK, // ?
-  CLT_RANGE_OP,      // ..
+  CLT_COLON,         // :
 
   CLT_COUNT,
   CLT_INVALID
 } e_common_literal_type;
 
-static_assert(CLT_COUNT == 7, "Amount of common-literal-types has changed!");
+static_assert(CLT_COUNT == 6, "Amount of common-literal-types has changed!");
 
 const char *commonLiteralTypeIdentifiers[CLT_COUNT] = {
     [CLT_EQUALS] = "=",
     [CLT_ARROW] = "=>",
     [CLT_COMMA] = ",",
     [CLT_POINT] = ".",
-    [CLT_COLON] = ":",
     [CLT_QUESTION_MARK] = "?",
-    // [CLT_RANGE_OP] = "..",
+    [CLT_COLON] = ":",
 };
 
 const char *commonLiteralTypeNames[CLT_COUNT] = {
@@ -778,9 +776,8 @@ const char *commonLiteralTypeNames[CLT_COUNT] = {
     [CLT_EQUALS] = "Equals",
     [CLT_ARROW] = "Arrow",
     [CLT_POINT] = "Point",
-    [CLT_COLON] = "Colon",
     [CLT_QUESTION_MARK] = "Question-Mark",
-    // [CLT_RANGE_OP] = "List-Range-Operator",
+    [CLT_COLON] = "Colon",
 };
 
 e_common_literal_type cstr_to_common_literal_type_ex(const char *cstr, size_t len)
@@ -945,7 +942,10 @@ void lexer_append(arena_t *arena, lexer_t *lexer, token_t token)
 
 token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
 {
-  string_view_t view = currTok != NULL ? string_view_new(ss_get_current_ptr(&currTok->value), currTok->value.len) : string_view_new(NULL, 0);
+  string_view_t view =
+      currTok
+          ? string_view_new(ss_get_current_ptr(&currTok->value), currTok->value.len)
+          : string_view_new(NULL, 0);
 
   return (token_t){
       .type = type,
@@ -1529,6 +1529,10 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     break;
     case IT_ID:
     {
+      // TODO: Rethink! Allows for: "2x" -> "2*x"
+      // if (lexer.count > 0 && lex_at(&lexer, lexer.count - 1)->type == TT_NUMBER)
+      //   lexer_append(arena, &lexer, token_operator(OP_MUL, NULL));
+
       // Just a symbol like variable-names, math-constants, function-names, ...
       lexer_append(arena, &lexer, token_symbol(currentToken->value, currentToken));
     }
