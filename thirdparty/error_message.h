@@ -2,7 +2,7 @@
 #define _ERROR_MESSAGE_H_
 
 #include <stdio.h>
-#include <arena.h>
+#include <arena_string.h>
 #include <stringslice.h>
 
 #define PRINT_ERROR(type, message) fprintf(stderr, type ": %s\n", (message))

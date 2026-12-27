@@ -5,6 +5,7 @@
 #include <flag.h>
 #include "config.h"
 #include "parser.h"
+#include <arena_string.h>
 #define ARENA_IMPLEMENTATION
 #include <arena.h>
 
@@ -283,6 +284,7 @@ bool load_file_into_string_slice(arena_t *arena, const char *fileName, string_sl
 
 bool math_run(const command_t *self, const char *programName, int argc, char **argv)
 {
+  bool evalResult = false;
   bool verbose = false;
   bool help = false;
 
@@ -425,7 +427,7 @@ bool math_run(const command_t *self, const char *programName, int argc, char **a
   }
 
   // Finally execute the math expression.
-  bool evalResult = execute_math_expression(&arena, &inputString, &vs, verbose, *exprFileName ? true : false);
+  evalResult = execute_math_expression(&arena, &inputString, &vs, verbose, *exprFileName ? true : false);
 
 defer:
   change_global_program_mode(GPM_SINGLE_CLI_EXPRESSION_ARG);

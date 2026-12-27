@@ -1,8 +1,8 @@
 #ifndef _TOKENIZER_H_
 #define _TOKENIZER_H_
 
-#include <error_message.h>
 #include <arena.h>
+#include <error_message.h>
 #include <chelpers.h>
 #include <stringslice.h>
 
@@ -327,6 +327,7 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
             {
                 ss_revert_seek(ss);
                 ss_revert_seek(ss);
+                current = ss_get_current(ss);
             }
         }
         else if (strncmp(startPtr, "0b", 2) == 0)
@@ -358,11 +359,10 @@ bool next_number(arena_t *arena, string_slice_t *ss, tokenizer_t *tokenizer)
             {
                 ss_revert_seek(ss);
                 ss_revert_seek(ss);
+                current = ss_get_current(ss);
             }
         }
     }
-
-    current = ss_get_current(ss);
 
     if (numType == NPT_NONE)
     {

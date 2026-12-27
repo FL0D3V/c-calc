@@ -1,6 +1,7 @@
 #ifndef _LEXER_H_
 #define _LEXER_H_
 
+#include <arena_string.h>
 #include "tokenizer.h"
 
 #define L_ERROR_NAME "\033[31mLEXING-ERROR\033[0m"
@@ -1477,6 +1478,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
   for (size_t i = 0; i < tokenizer->count; ++i)
   {
     input_token_t *currentToken = tokenizer_at(tokenizer, i);
+    ASSERT_NULL(currentToken);
 
     switch (currentToken->type)
     {

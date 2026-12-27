@@ -27,7 +27,7 @@
   PRINT_DEPTH_SPACES(indented, depth, "\033[32m:  \033[0m")
 
 #ifndef CALL_STACK_MAX_RECURSION_DEPTH
-#define CALL_STACK_MAX_RECURSION_DEPTH (size_t)1000
+#define CALL_STACK_MAX_RECURSION_DEPTH (size_t)1024
 #endif
 
 #ifndef CALL_STACK_MAX_RECURSION_PRINT_DEPTH
@@ -448,6 +448,7 @@ node_t *base_node(arena_t *arena, line_pos_t pos, e_node_type type)
   ASSERT_NULL(arena);
   assert(type < NT_COUNT);
   node_t *newNode = (node_t *)arena_alloc(arena, sizeof(node_t));
+  memset(newNode, 0, sizeof(*newNode));
   if (!newNode)
     return NULL;
   *newNode = (node_t){
@@ -5896,6 +5897,9 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
         node_func_args_append(arena, &evaluatedFuncArgs, evaluatedArg);
       }
 
+      // TODO: Implement arena rewind!
+      // arena_mark_t mark = arena_snapshot(arena);
+
       vs_push_func_args(arena, vs, varFuncDef, &evaluatedFuncArgs);
       vs_call_stack_push(arena, callStack, funcName, CSI_FUNC_DEF_VAR);
       node_t *resultNode = ast_eval_ex(arena, vs, varFuncDef->expression, callStack);
@@ -5904,6 +5908,12 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
 
       if (!resultNode)
         return NULL;
+
+      // TODO: Implement arena rewind! Currently lists will not work!
+      // node_t buff = *resultNode;
+      // arena_rewind(arena, mark);
+      // resultNode = base_node(arena, resultNode->pos, resultNode->type);
+      // *resultNode = buff;
 
       constant_value_t result = node_constant_to_value(arena, vs, resultNode, callStack, &isError);
       if (isError)
