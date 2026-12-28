@@ -757,9 +757,6 @@ node_t *try_get_node_variable_expression(node_variable_t *var)
   switch (var->type)
   {
   case NV_CONST_VARIABLE_DEFINITION:
-    // TODO: Rethink! Maybe return the cached-value here directly if set, but this can change printing behavior when printing the variables after something which uses this var was evaluated.
-    // TODO: Rethink! Maybe just check in the eval constant node function if the cached value was already set and then early return with this value.
-    // return var->as.varDef.cachedExpression ? var->as.varDef.cachedExpression : var->as.varDef.expression;
     return var->as.varDef.expression;
   case NV_FUNCTION_DEFINITION:
     return var->as.funcDef.expression;
@@ -790,6 +787,7 @@ node_variable_t node_variable_constant(string_slice_t varName, node_t *value)
   var.as.varDef = (node_constant_definition_t){
       .name = varName,
       .expression = value,
+      .cachedExpression = NULL,
   };
   return var;
 }
@@ -1515,7 +1513,7 @@ void print_expressions(arena_t *arena, node_variable_store_t *vs, node_expressio
 void print_parser(arena_t *arena, parser_t *parser, bool indented, bool showVariableValues, bool printNewLineBetween);
 
 // Expression evaluation
-constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *vs, node_t *node, vs_call_stack_t *callStack, bool *isError);
+constant_value_t node_constant_to_value(node_t *node);
 node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, node_t *lhs, node_t *rhs, e_operator_type op, vs_call_stack_t *callStack);
 node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack);
 node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_call_stack_t *callStack);
@@ -2811,140 +2809,34 @@ parser_t parser_execute(arena_t *arena, lexer_t *lexer, bool usePrefixEqualsSign
   return parser_execute_ex(arena, lexer, &vs, usePrefixEqualsSign);
 }
 
-// TODO: Put everyting inside here into ast_eval_ex() at the constant evaluation. Use this function then only for results where the constant-type is set to CN_VALUE. Every other type should throw an error because it needs to be evaluated already. This should just be a helper function to get the constant-value.
-constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *vs, node_t *node, vs_call_stack_t *callStack, bool *isError)
+// 'node' must be evaluated before using this method.
+constant_value_t node_constant_to_value(node_t *node)
 {
-  ASSERT_NULL(arena);
-  ASSERT_NULL(vs);
   ASSERT_NULL(node);
-  ASSERT_NULL(callStack);
-  ASSERT_NULL(isError);
   assert(node->type == NT_CONSTANT);
-
-  if (*isError)
-    return constant_value_integer(0);
-
   node_const_t *constant = &node->as.constant;
-
   switch (constant->type)
   {
   case CN_VALUE:
   {
     constant_value_t constValue = constant->as.value;
-
     switch (constValue.type)
     {
     case CVT_BOOLEAN:
     case CVT_INTEGER:
     case CVT_FLOAT:
-      return constValue;
     case CVT_LIST:
-    {
-      list_constant_value_t evaluatedList = {0};
-      list_constant_value_t *list = &constValue.as.list;
-      assert(!list_const_val_empty(list));
-      for (size_t i = 0; i < list->count; ++i)
-      {
-        node_t *currNode = list_const_val_at(list, i);
-        ASSERT_NULL(currNode);
-        node_t *evaluatedNode = ast_eval_ex(arena, vs, currNode, callStack);
-        if (!evaluatedNode)
-        {
-          *isError = true;
-          return constant_value_integer(0);
-        }
-        assert(evaluatedNode->type == NT_CONSTANT && evaluatedNode->as.constant.type == CN_VALUE);
-        constant_value_t *evalConst = &evaluatedNode->as.constant.as.value;
-        // Only numbers are allowed in lists.
-        if (!const_val_type_is_number(evalConst->type))
-        {
-          *isError = true;
-          E_ERROR(evaluatedNode->pos, "Only numbers are allowed inside lists!");
-          return constant_value_integer(0);
-        }
-        list_const_val_append(arena, &evaluatedList, evaluatedNode);
-      }
-      return constant_value_list(evaluatedList);
-    }
+      return constValue;
     case CVT_COUNT:
     default:
       UNREACHABLE("Invalid constant-value-type!");
     }
   }
   case CN_BUILDIN_CONST:
-  {
-    e_math_constant_type mc = constant->as.buildinConstant;
-    if (mc == MC_INVALID)
-      UNREACHABLE("Invalid math-constant-type!");
-
-    return constant_value_float(mathConstantTypeValues[mc]);
-  }
   case CN_VARIABLE:
-  {
-    string_slice_t *varName = &constant->as.variableName;
-
-    node_variable_t *variable = NULL;
-
-    // Check if the variable is a local function argument.
-    if (!vs_call_stack_empty(callStack) && vs_call_stack_current(callStack)->type != CSI_FUNC_ARG_VAR)
-      variable = vs_find_variable_func_arg(vs, varName, callStack);
-
-    bool isFuncArg = variable != NULL;
-
-    // Check if the variable is a global constant.
-    if (!variable)
-      variable = vs_find_variable_ex(vs, varName, NULL, FVM_CONST);
-
-    // Check if its another type
-    if (!variable)
-    {
-      variable = vs_find_variable_func_arg(vs, varName, callStack);
-      isFuncArg = true;
-    }
-
-    if (!variable)
-    {
-      *isError = true;
-      E_ERROR_SS(node->pos, "Variable '" SS_FMT "' not found!", varName);
-      return constant_value_integer(0);
-    }
-
-    if (!isFuncArg && !vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, varName))
-    {
-      *isError = true;
-      E_ERROR_SS(node->pos, "Recursion in value '" SS_FMT "' detected!", varName);
-      return constant_value_integer(0);
-    }
-
-    // TODO: Early return here if the var-type is a constant-var and if the cached value was already set. No further evaluation needed.
-    node_t *varExpression = try_get_node_variable_expression(variable);
-    ASSERT_NULL(varExpression);
-
-    vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
-    node_t *resNode = ast_eval_ex(arena, vs, varExpression, callStack);
-    vs_call_stack_pop(callStack);
-
-    if (!resNode)
-    {
-      *isError = true;
-      return constant_value_integer(0);
-    }
-
-    // TODO: When implementing arena-rewinding change the arena to the persistent arena!
-    // TODO: When the expression gets invalidated/changed, this value must be reset too!
-    // if (variable->type == NV_CONST_VARIABLE_DEFINITION && !variable->as.varDef.cachedExpression)
-    // TODO: When the expression gets invalidated/changed, this value must be reset too!
-    //   variable->as.varDef.cachedExpression = deep_copy_const_node(arena, resNode);
-
-    constant_value_t result = node_constant_to_value(arena, vs, resNode, callStack, isError);
-    if (*isError)
-      return constant_value_integer(0);
-
-    return result;
-  }
   case CN_COUNT:
   default:
-    UNREACHABLE("Invalid constant node type!");
+    UNREACHABLE("Invalid constant-node-type!");
   }
 }
 
@@ -4207,11 +4099,7 @@ node_t *ast_eval_unary(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   ASSERT_NULL(child);
   ASSERT_NULL(callStack);
 
-  bool isError = false;
-
-  constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
-  if (isError)
-    return NULL;
+  constant_value_t valueConst = node_constant_to_value(child);
 
   e_constant_operator_op_err_type error = COE_OK;
 
@@ -4271,15 +4159,8 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   ASSERT_NULL(rhs);
   ASSERT_NULL(callStack);
 
-  bool isError = false;
-
-  constant_value_t leftConst = node_constant_to_value(arena, vs, lhs, callStack, &isError);
-  if (isError)
-    return NULL;
-
-  constant_value_t rightConst = node_constant_to_value(arena, vs, rhs, callStack, &isError);
-  if (isError)
-    return NULL;
+  constant_value_t leftConst = node_constant_to_value(lhs);
+  constant_value_t rightConst = node_constant_to_value(rhs);
 
   e_constant_operator_op_err_type error = COE_OK;
 
@@ -4484,30 +4365,29 @@ node_t *ast_eval_binop(arena_t *arena, node_variable_store_t *vs, line_pos_t pos
   }
 }
 
-node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, list_constant_value_t *list, constant_value_sum_operator_func operatorFunc, vs_call_stack_t *callStack, bool *isError)
+node_t *ast_eval_list_summation_to_number(arena_t *arena, line_pos_t pos, list_constant_value_t *list, constant_value_sum_operator_func operatorFunc)
 {
   ASSERT_NULL(arena);
-  ASSERT_NULL(vs);
   ASSERT_NULL(list);
   ASSERT_NULL(operatorFunc);
-  ASSERT_NULL(callStack);
-  ASSERT_NULL(isError);
   assert(!list_const_val_empty(list));
-  constant_value_t result = constant_value_integer(0);
+
+  constant_value_t result = {0};
   e_constant_operator_op_err_type error = COE_OK;
   line_pos_t lastPos = {0};
+
   for (size_t i = 0; i < list->count; ++i)
   {
+    // List must be evaluated before calling.
     node_t *currNode = list_const_val_at(list, i);
     ASSERT_NULL(currNode);
     assert(currNode->type == NT_CONSTANT && currNode->as.constant.type == CN_VALUE);
-    constant_value_t currConstVal = node_constant_to_value(arena, vs, currNode, callStack, isError);
-    if (*isError)
-      return NULL;
+    constant_value_t currConstVal = node_constant_to_value(currNode);
     // Only numbers allowed in lists.
     assert(const_val_type_is_number(currConstVal.type));
     if (i == 0)
     {
+      // Init first value.
       result = currConstVal;
       lastPos = currNode->pos;
       continue;
@@ -4520,13 +4400,13 @@ node_t *ast_eval_list_summation_to_number(arena_t *arena, node_variable_store_t 
     }
     lastPos = currNode->pos;
   }
+
   return node_constant(arena, pos, base_node_constant(result));
 }
 
-node_t *ast_eval_step_list_func(arena_t *arena, line_pos_t pos, constant_value_t constValStart, constant_value_t constValEnd, constant_value_t constValStep, bool *isError)
+node_t *ast_eval_step_list_func(arena_t *arena, line_pos_t pos, constant_value_t constValStart, constant_value_t constValEnd, constant_value_t constValStep)
 {
   ASSERT_NULL(arena);
-  ASSERT_NULL(isError);
   e_constant_value_to_double_err_type error = CVDC_OK;
   assert(const_val_type_is_number(constValStart.type));
   double64_t start = constant_value_to_floating_point_num(constValStart, &error);
@@ -4598,6 +4478,7 @@ node_t *ast_eval_step_list_func(arena_t *arena, line_pos_t pos, constant_value_t
   return node_constant(arena, pos, node_constant_list(resultList));
 }
 
+// TODO: Cleanup the function calls with smaller methods which return specific values. Currently there is a lot of copy paste code.
 node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args, vs_call_stack_t *callStack)
 {
   ASSERT_NULL(arena);
@@ -4605,7 +4486,6 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
   ASSERT_NULL(args);
   ASSERT_NULL(callStack);
 
-  bool isError = false;
   e_constant_value_to_double_err_type error = CVDC_OK;
 
   switch (ft)
@@ -4620,9 +4500,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4641,9 +4519,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4662,9 +4538,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg1)
       return NULL;
-    constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue1 = node_constant_to_value(arg1);
     double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
@@ -4674,9 +4548,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!arg2)
       return NULL;
-    constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue2 = node_constant_to_value(arg2);
     double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
@@ -4695,9 +4567,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4716,9 +4586,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4737,9 +4605,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4758,9 +4624,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg1)
       return NULL;
-    constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue1 = node_constant_to_value(arg1);
     double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
@@ -4770,9 +4634,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!arg2)
       return NULL;
-    constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue2 = node_constant_to_value(arg2);
     double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
@@ -4791,9 +4653,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg1)
       return NULL;
-    constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue1 = node_constant_to_value(arg1);
     double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
@@ -4803,9 +4663,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!arg2)
       return NULL;
-    constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue2 = node_constant_to_value(arg2);
     double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
@@ -4824,9 +4682,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4845,9 +4701,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4866,9 +4720,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4887,9 +4739,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4905,33 +4755,25 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-
     node_t *argValue = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argValue)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, argValue, callStack, &isError);
-    if (isError)
-      return NULL;
-
+    constant_value_t constValue = node_constant_to_value(argValue);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
       handle_constant_value_to_floating_point_num_error_codes(argValue->pos, error);
       return NULL;
     }
-
     node_t *argExponent = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!argExponent)
       return NULL;
-    constant_value_t constantValExponent = node_constant_to_value(arena, vs, argExponent, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constantValExponent = node_constant_to_value(argExponent);
     if (constantValExponent.type != CVT_INTEGER)
     {
       E_ERROR_EX(argExponent->pos, "Function %s(): Invalid type! The exponent must be an integer!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-
     return node_constant(arena, pos, node_constant_float(ldexpl(value, constantValExponent.as.integerValue)));
   }
   case FT_SIN:
@@ -4944,9 +4786,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4965,9 +4805,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -4986,9 +4824,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5007,9 +4843,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5028,9 +4862,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5049,9 +4881,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5070,9 +4900,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5091,9 +4919,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5112,9 +4938,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5133,9 +4957,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg1 = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg1)
       return NULL;
-    constant_value_t constValue1 = node_constant_to_value(arena, vs, arg1, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue1 = node_constant_to_value(arg1);
     double64_t value1 = constant_value_to_floating_point_num(constValue1, &error);
     if (error != CVDC_OK)
     {
@@ -5145,9 +4967,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg2 = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!arg2)
       return NULL;
-    constant_value_t constValue2 = node_constant_to_value(arena, vs, arg2, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue2 = node_constant_to_value(arg2);
     double64_t value2 = constant_value_to_floating_point_num(constValue2, &error);
     if (error != CVDC_OK)
     {
@@ -5166,9 +4986,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5187,9 +5005,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *arg = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!arg)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, arg, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(arg);
     double64_t value = constant_value_to_floating_point_num(constValue, &error);
     if (error != CVDC_OK)
     {
@@ -5208,9 +5024,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argList)
       return NULL;
-    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList = node_constant_to_value(argList);
     if (constValList.type != CVT_LIST)
     {
       E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
@@ -5229,9 +5043,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argLength = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argLength)
       return NULL;
-    constant_value_t constValLength = node_constant_to_value(arena, vs, argLength, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValLength = node_constant_to_value(argLength);
     if (constValLength.type != CVT_INTEGER)
     {
       E_ERROR_EX(argLength->pos, "Function %s(): Invalid type! 'n' must be an integer!", functionTypeIdentifiers[ft]);
@@ -5250,9 +5062,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argValue = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!argValue)
       return NULL;
-    constant_value_t constValue = node_constant_to_value(arena, vs, argValue, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValue = node_constant_to_value(argValue);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValue.type))
     {
@@ -5287,9 +5097,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argStart = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argStart)
       return NULL;
-    constant_value_t constValStart = node_constant_to_value(arena, vs, argStart, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValStart = node_constant_to_value(argStart);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValStart.type))
     {
@@ -5300,9 +5108,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argEnd = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!argEnd)
       return NULL;
-    constant_value_t constValEnd = node_constant_to_value(arena, vs, argEnd, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValEnd = node_constant_to_value(argEnd);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValEnd.type))
     {
@@ -5313,9 +5119,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argLength = ast_eval_ex(arena, vs, args->items[2], callStack);
     if (!argLength)
       return NULL;
-    constant_value_t constValLength = node_constant_to_value(arena, vs, argLength, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValLength = node_constant_to_value(argLength);
     if (constValLength.type != CVT_INTEGER)
     {
       E_ERROR_EX(argLength->pos, "Function %s(): Invalid type! 'n' must be an integer!", functionTypeIdentifiers[ft]);
@@ -5404,9 +5208,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argStart = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argStart)
       return NULL;
-    constant_value_t constValStart = node_constant_to_value(arena, vs, argStart, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValStart = node_constant_to_value(argStart);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValStart.type))
     {
@@ -5423,9 +5225,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argEnd = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!argEnd)
       return NULL;
-    constant_value_t constValEnd = node_constant_to_value(arena, vs, argEnd, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValEnd = node_constant_to_value(argEnd);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValEnd.type))
     {
@@ -5442,9 +5242,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argStep = ast_eval_ex(arena, vs, args->items[2], callStack);
     if (!argStep)
       return NULL;
-    constant_value_t constValStep = node_constant_to_value(arena, vs, argStep, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValStep = node_constant_to_value(argStep);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValStep.type))
     {
@@ -5469,7 +5267,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       return NULL;
     }
 
-    return ast_eval_step_list_func(arena, pos, constValStart, constValEnd, constValStep, &isError);
+    return ast_eval_step_list_func(arena, pos, constValStart, constValEnd, constValStep);
   }
   case FT_SUML:
   {
@@ -5481,9 +5279,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argList)
       return NULL;
-    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList = node_constant_to_value(argList);
     if (constValList.type != CVT_LIST)
     {
       E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
@@ -5491,7 +5287,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     list_constant_value_t *list = &constValList.as.list;
     assert(!list_const_val_empty(list));
-    return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_add, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, pos, list, constant_value_add);
   }
   case FT_PRODL:
   {
@@ -5503,9 +5299,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argList)
       return NULL;
-    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList = node_constant_to_value(argList);
     if (constValList.type != CVT_LIST)
     {
       E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
@@ -5513,7 +5307,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     list_constant_value_t *list = &constValList.as.list;
     assert(!list_const_val_empty(list));
-    return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_mul, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, pos, list, constant_value_mul);
   }
   case FT_MINL:
   {
@@ -5525,9 +5319,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argList)
       return NULL;
-    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList = node_constant_to_value(argList);
     if (constValList.type != CVT_LIST)
     {
       E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
@@ -5535,7 +5327,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     list_constant_value_t *list = &constValList.as.list;
     assert(!list_const_val_empty(list));
-    return ast_eval_list_summation_to_number(arena, vs, pos, &constValList.as.list, constant_value_min, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, pos, list, constant_value_min);
   }
   case FT_MAXL:
   {
@@ -5547,9 +5339,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     node_t *argList = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argList)
       return NULL;
-    constant_value_t constValList = node_constant_to_value(arena, vs, argList, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList = node_constant_to_value(argList);
     if (constValList.type != CVT_LIST)
     {
       E_ERROR_EX(argList->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
@@ -5557,7 +5347,7 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
     }
     list_constant_value_t *list = &constValList.as.list;
     assert(!list_const_val_empty(list));
-    return ast_eval_list_summation_to_number(arena, vs, pos, list, constant_value_max, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, pos, list, constant_value_max);
   }
   case FT_DOTL:
   {
@@ -5566,30 +5356,29 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
+
     node_t *argList1 = ast_eval_ex(arena, vs, args->items[0], callStack);
     if (!argList1)
       return NULL;
-    constant_value_t constValList1 = node_constant_to_value(arena, vs, argList1, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList1 = node_constant_to_value(argList1);
     if (constValList1.type != CVT_LIST)
     {
       E_ERROR_EX(argList1->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     assert(!list_const_val_empty(&constValList1.as.list));
+
     node_t *argList2 = ast_eval_ex(arena, vs, args->items[1], callStack);
     if (!argList2)
       return NULL;
-    constant_value_t constValList2 = node_constant_to_value(arena, vs, argList2, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValList2 = node_constant_to_value(argList2);
     if (constValList2.type != CVT_LIST)
     {
       E_ERROR_EX(argList2->pos, "Function %s(): Invalid type! Expected a list as an argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
     assert(!list_const_val_empty(&constValList2.as.list));
+
     e_constant_operator_op_err_type error = COE_OK;
     constant_value_t result = constant_value_mul(arena, pos, constValList1, constValList2, &error);
     if (is_constant_operator_op_err_code_error(error))
@@ -5597,8 +5386,9 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
       handle_constant_operator_op_error_codes(argList1->pos, argList2->pos, error);
       return NULL;
     }
+
     assert(result.type == CVT_LIST && !list_const_val_empty(&result.as.list));
-    return ast_eval_list_summation_to_number(arena, vs, pos, &result.as.list, constant_value_add, callStack, &isError);
+    return ast_eval_list_summation_to_number(arena, pos, &result.as.list, constant_value_add);
   }
   case FT_COUNT:
   case FT_INVALID:
@@ -5608,67 +5398,104 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
 }
 
 // TODO: Implement with 2 arenas in ast_eval (persistent- and eval-arena)
-node_t *arena_rewind_and_preserve_constant(arena_t *arena, arena_mark_t mark, line_pos_t resPos, node_t *result)
+// node_t *arena_rewind_and_preserve_constant(arena_t *arena, arena_mark_t mark, line_pos_t resPos, node_t *result)
+// {
+//   ASSERT_NULL(arena);
+//   if (!result)
+//   {
+//     arena_rewind(arena, mark);
+//     return NULL;
+//   }
+
+//   if (result->type != NT_CONSTANT || (result->type != NT_CONSTANT && result->as.constant.type != CN_VALUE))
+//     UNREACHABLE("Invalid node-type!");
+
+//   // Stores flat node types on the stack. (constants like integer/float/boolean)
+//   node_t node_copy = *result;
+//   constant_value_t constant = node_copy.as.constant.as.value;
+
+//   node_t stack_buf[64];
+//   node_t *temp_items = NULL;
+//   size_t count = 0;
+
+//   if (constant.type == CVT_LIST)
+//   {
+//     count = constant.as.list.count;
+//     node_t **old_items = constant.as.list.items;
+
+//     if (count > 0 && old_items != NULL)
+//     {
+//       temp_items = (count <= 64) ? stack_buf : malloc(sizeof(node_t) * count);
+//       for (size_t i = 0; i < count; ++i)
+//       {
+//         node_t *curr = old_items[i];
+//         // Check if the item is a constant value and not of type list because nested lists are not allowed.
+//         assert(curr->type == NT_CONSTANT && curr->as.constant.type == CN_VALUE && curr->as.constant.as.value.type != CVT_LIST);
+//         temp_items[i] = *curr;
+//       }
+//     }
+//   }
+
+//   arena_rewind(arena, mark);
+
+//   // node_t *clean_node = arena_alloc(arena, sizeof(node_t));
+//   //  *clean_node = node_copy;
+//   node_t *clean_node = node_constant(arena, resPos, base_node_constant(constant));
+
+//   if (temp_items != NULL)
+//   {
+//     node_t **new_items = arena_alloc(arena, sizeof(node_t *) * count);
+//     for (size_t i = 0; i < count; ++i)
+//     {
+//       new_items[i] = arena_alloc(arena, sizeof(node_t));
+//       *new_items[i] = temp_items[i];
+//     }
+
+//     clean_node->as.constant.as.value.as.list.items = new_items;
+//     clean_node->as.constant.as.value.as.list.capacity = count;
+
+//     if (count > 64)
+//       free(temp_items);
+//   }
+
+//   return clean_node;
+// }
+
+node_t *deep_copy_const_node(arena_t *targetArena, node_t *src)
 {
-  ASSERT_NULL(arena);
-  if (!result)
-  {
-    arena_rewind(arena, mark);
+  ASSERT_NULL(targetArena);
+  if (!src)
     return NULL;
-  }
+  assert(src->type == NT_CONSTANT && src->as.constant.type == CN_VALUE);
 
-  if (result->type != NT_CONSTANT || (result->type != NT_CONSTANT && result->as.constant.type != CN_VALUE))
-    UNREACHABLE("Invalid node-type!");
+  node_t *copy = arena_alloc(targetArena, sizeof(node_t));
+  *copy = *src;
 
-  // Stores flat node types on the stack. (constants like integer/float/boolean)
-  node_t node_copy = *result;
-  constant_value_t constant = node_copy.as.constant.as.value;
-
-  node_t stack_buf[64];
-  node_t *temp_items = NULL;
-  size_t count = 0;
+  constant_value_t constant = node_constant_to_value(copy);
 
   if (constant.type == CVT_LIST)
   {
-    count = constant.as.list.count;
-    node_t **old_items = constant.as.list.items;
+    size_t count = constant.as.list.count;
+    node_t **oldItems = constant.as.list.items;
 
-    if (count > 0 && old_items != NULL)
+    if (count > 0 && oldItems)
     {
-      temp_items = (count <= 64) ? stack_buf : malloc(sizeof(node_t) * count);
+      node_t **newItems = arena_alloc(targetArena, sizeof(node_t *) * count);
       for (size_t i = 0; i < count; ++i)
       {
-        node_t *curr = old_items[i];
+        node_t *curr = oldItems[i];
+        newItems[i] = arena_alloc(targetArena, sizeof(node_t));
         // Check if the item is a constant value and not of type list because nested lists are not allowed.
         assert(curr->type == NT_CONSTANT && curr->as.constant.type == CN_VALUE && curr->as.constant.as.value.type != CVT_LIST);
-        temp_items[i] = *curr;
+        *newItems[i] = *curr;
       }
+      copy->as.constant.as.value.as.list.items = newItems;
+      copy->as.constant.as.value.as.list.count = count;
+      copy->as.constant.as.value.as.list.capacity = count;
     }
   }
 
-  arena_rewind(arena, mark);
-
-  // node_t *clean_node = arena_alloc(arena, sizeof(node_t));
-  //  *clean_node = node_copy;
-  node_t *clean_node = node_constant(arena, resPos, base_node_constant(constant));
-
-  if (temp_items != NULL)
-  {
-    node_t **new_items = arena_alloc(arena, sizeof(node_t *) * count);
-    for (size_t i = 0; i < count; ++i)
-    {
-      new_items[i] = arena_alloc(arena, sizeof(node_t));
-      *new_items[i] = temp_items[i];
-    }
-
-    clean_node->as.constant.as.value.as.list.items = new_items;
-    clean_node->as.constant.as.value.as.list.capacity = count;
-
-    if (count > 64)
-      free(temp_items);
-  }
-
-  return clean_node;
+  return copy;
 }
 
 node_t *ast_eval_constant(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_call_stack_t *callStack)
@@ -5766,25 +5593,28 @@ node_t *ast_eval_constant(arena_t *arena, node_variable_store_t *vs, node_t *exp
       return NULL;
     }
 
-    // TODO: Early return here if the var-type is a constant-var and if the cached value was already set. No further evaluation needed.
+    // Early return here if the var-type is a constant-var and if the cached value was already set. No further evaluation needed.
+    if (variable->type == NV_CONST_VARIABLE_DEFINITION && variable->as.varDef.cachedExpression)
+    {
+      return variable->as.varDef.cachedExpression;
+    }
 
     node_t *varExpression = try_get_node_variable_expression(variable);
+
     ASSERT_NULL(varExpression);
 
     vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
     node_t *resNode = ast_eval_ex(arena, vs, varExpression, callStack);
     vs_call_stack_pop(callStack);
 
-    if (!resNode)
-      return NULL;
-
-    assert(resNode->type == NT_CONSTANT && resNode->as.constant.type == CN_VALUE);
+    assert(!resNode || (resNode->type == NT_CONSTANT && resNode->as.constant.type == CN_VALUE));
 
     // TODO: When implementing arena-rewinding change the arena to the persistent arena!
-    // TODO: When the expression gets invalidated/changed, this value must be reset too!
-    // if (variable->type == NV_CONST_VARIABLE_DEFINITION && !variable->as.varDef.cachedExpression)
-    // TODO: When the expression gets invalidated/changed, this value must be reset too!
-    //   variable->as.varDef.cachedExpression = deep_copy_const_node(arena, resNode);
+    if (resNode && variable->type == NV_CONST_VARIABLE_DEFINITION && !variable->as.varDef.cachedExpression)
+    {
+      variable->as.varDef.cachedExpression = deep_copy_const_node(arena, resNode);
+      return variable->as.varDef.cachedExpression;
+    }
 
     return resNode;
   }
@@ -5801,8 +5631,6 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
   ASSERT_NULL(expr);
   ASSERT_NULL(callStack);
 
-  bool isError = false;
-
   switch (expr->type)
   {
   case NT_EXPR_HEADER:
@@ -5815,49 +5643,32 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
   }
   case NT_CONSTANT:
   {
-    // TODO: Rethink and test!
-    // return ast_eval_constant(arena, vs, expr, callStack);
-
     // Will evaluate down to a constant value type.
-    constant_value_t value = node_constant_to_value(arena, vs, expr, callStack, &isError);
-    if (isError)
-      return NULL;
-    return node_constant(arena, expr->pos, base_node_constant(value));
+    return ast_eval_constant(arena, vs, expr, callStack);
   }
   case NT_UNARY:
   {
     node_unary_t *unary = &expr->as.unary;
-
     ASSERT_NULL(unary->child);
-
     if (unary->child->type == NT_UNARY)
     {
       E_ERROR(unary->child->pos, "Nested unary operator found!");
       return NULL;
     }
-
     node_t *child = ast_eval_ex(arena, vs, unary->child, callStack);
     if (!child)
       return NULL;
-
     return ast_eval_unary(arena, vs, expr->pos, child, unary->type, callStack);
   }
   case NT_POSTFIX:
   {
     node_postfix_t *postfix = &expr->as.postfix;
-
     ASSERT_NULL(postfix->child);
-
     node_t *child = ast_eval_ex(arena, vs, postfix->child, callStack);
     if (!child)
       return NULL;
-
-    constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
-    if (isError)
-      return NULL;
-
+    constant_value_t valueConst = node_constant_to_value(child);
     e_constant_operator_op_err_type error = COE_OK;
-
     switch (postfix->type)
     {
     case NP_FACULTY:
@@ -5868,28 +5679,21 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
         handle_constant_operator_op_error_codes_ex(child->pos, child->pos, error, &result);
         return NULL;
       }
-
       return node_constant(arena, child->pos, base_node_constant(result));
     }
     case NP_LIST_AT_INDEX:
     {
       ASSERT_NULL(postfix->listIndex);
-
       node_t *listIndex = ast_eval_ex(arena, vs, postfix->listIndex, callStack);
       if (!listIndex)
         return NULL;
-
-      constant_value_t listIndexConst = node_constant_to_value(arena, vs, listIndex, callStack, &isError);
-      if (isError)
-        return NULL;
-
+      constant_value_t listIndexConst = node_constant_to_value(listIndex);
       constant_value_t result = constant_value_list_at_index(valueConst, listIndexConst, &error);
       if (error)
       {
         handle_constant_operator_op_error_codes(child->pos, listIndex->pos, error);
         return NULL;
       }
-
       return node_constant(arena, child->pos, base_node_constant(result));
     }
     case NP_COUNT:
@@ -5900,38 +5704,26 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
   case NT_TERNARY:
   {
     node_ternary_t *ternary = &expr->as.ternary;
-
     ASSERT_NULL(ternary->condition);
     ASSERT_NULL(ternary->trueBranch);
     ASSERT_NULL(ternary->falseBranch);
-
     node_t *conditionNode = ast_eval_ex(arena, vs, ternary->condition, callStack);
     if (!conditionNode)
       return NULL;
-
-    constant_value_t conditionConst = node_constant_to_value(arena, vs, conditionNode, callStack, &isError);
-    if (isError)
-      return NULL;
-
+    constant_value_t conditionConst = node_constant_to_value(conditionNode);
     if (conditionConst.type != CVT_BOOLEAN)
     {
       E_ERROR(conditionNode->pos, "Invalid type! Expected a boolean for the condition.");
       return NULL;
     }
-
     constant_value_t result = {0};
     line_pos_t resultPos = {0};
-
     if (conditionConst.as.boolean)
     {
       node_t *trueBranchNode = ast_eval_ex(arena, vs, ternary->trueBranch, callStack);
       if (!trueBranchNode)
         return NULL;
-
-      constant_value_t trueBranchConst = node_constant_to_value(arena, vs, trueBranchNode, callStack, &isError);
-      if (isError)
-        return NULL;
-
+      constant_value_t trueBranchConst = node_constant_to_value(trueBranchNode);
       result = trueBranchConst;
       resultPos = trueBranchNode->pos;
     }
@@ -5940,32 +5732,22 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       node_t *falseBranchNode = ast_eval_ex(arena, vs, ternary->falseBranch, callStack);
       if (!falseBranchNode)
         return NULL;
-
-      constant_value_t falseBranchConst = node_constant_to_value(arena, vs, falseBranchNode, callStack, &isError);
-      if (isError)
-        return NULL;
-
+      constant_value_t falseBranchConst = node_constant_to_value(falseBranchNode);
       result = falseBranchConst;
       resultPos = falseBranchNode->pos;
     }
-
     return node_constant(arena, resultPos, base_node_constant(result));
   }
   case NT_RANGE_OP:
   {
     node_range_op_t *rangeOp = &expr->as.rangeOp;
-
     ASSERT_NULL(rangeOp->start);
     ASSERT_NULL(rangeOp->end);
-
     e_constant_value_to_double_err_type error = CVDC_OK;
-
     node_t *argStart = ast_eval_ex(arena, vs, rangeOp->start, callStack);
     if (!argStart)
       return NULL;
-    constant_value_t constValStart = node_constant_to_value(arena, vs, argStart, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValStart = node_constant_to_value(argStart);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValStart.type))
     {
@@ -5978,13 +5760,10 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
       return NULL;
     }
-
     node_t *argEnd = ast_eval_ex(arena, vs, rangeOp->end, callStack);
     if (!argEnd)
       return NULL;
-    constant_value_t constValEnd = node_constant_to_value(arena, vs, argEnd, callStack, &isError);
-    if (isError)
-      return NULL;
+    constant_value_t constValEnd = node_constant_to_value(argEnd);
     // Only numbers allowed in lists.
     if (!const_val_type_is_number(constValEnd.type))
     {
@@ -5997,17 +5776,13 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       handle_constant_value_to_floating_point_num_error_codes(argEnd->pos, error);
       return NULL;
     }
-
     constant_value_t constValStep = {0};
-
     if (rangeOp->step)
     {
       node_t *argStep = ast_eval_ex(arena, vs, rangeOp->step, callStack);
       if (!argStep)
         return NULL;
-      constValStep = node_constant_to_value(arena, vs, argStep, callStack, &isError);
-      if (isError)
-        return NULL;
+      constValStep = node_constant_to_value(argStep);
       // Only numbers allowed in lists.
       if (!const_val_type_is_number(constValStep.type))
       {
@@ -6020,7 +5795,6 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
         handle_constant_value_to_floating_point_num_error_codes(argStep->pos, error);
         return NULL;
       }
-
       if (step == 0.0)
       {
         E_ERROR(argStep->pos, "Invalid value! 'step' must be greater or smaller than 0.");
@@ -6033,28 +5807,25 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       }
     }
     else
+    {
       constValStep = start < end ? constant_value_integer(1) : constant_value_integer(-1);
-
-    return ast_eval_step_list_func(arena, expr->pos, constValStart, constValEnd, constValStep, &isError);
+    }
+    return ast_eval_step_list_func(arena, expr->pos, constValStart, constValEnd, constValStep);
   }
   case NT_BINOP:
   {
     node_binop_t *binop = &expr->as.binop;
-
     node_t *lhs = ast_eval_ex(arena, vs, binop->lhs, callStack);
     if (!lhs)
       return NULL;
-
     node_t *rhs = ast_eval_ex(arena, vs, binop->rhs, callStack);
     if (!rhs)
       return NULL;
-
     return ast_eval_binop(arena, vs, expr->pos, lhs, rhs, binop->type, callStack);
   }
   case NT_FUNCTION:
   {
     node_func_t *funcNode = &expr->as.func;
-
     switch (funcNode->type)
     {
     case FN_BUILDIN_FUNC:
@@ -6121,9 +5892,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
       if (!resultNode)
         return NULL;
 
-      constant_value_t result = node_constant_to_value(arena, vs, resultNode, callStack, &isError);
-      if (isError)
-        return NULL;
+      constant_value_t result = node_constant_to_value(resultNode);
 
       return node_constant(arena, expr->pos, base_node_constant(result));
     }
@@ -6138,11 +5907,7 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
     node_t *child = ast_eval_ex(arena, vs, parenNode->child, callStack);
     if (!child)
       return NULL;
-
-    constant_value_t valueConst = node_constant_to_value(arena, vs, child, callStack, &isError);
-    if (isError)
-      return NULL;
-
+    constant_value_t valueConst = node_constant_to_value(child);
     return node_constant(arena, expr->pos, base_node_constant(valueConst));
   }
   case NT_COUNT:
@@ -6165,7 +5930,7 @@ ast_eval_res_t ast_eval(arena_t *arena, node_variable_store_t *vs, node_t *expr)
     return ast_eval_res_error();
 
   bool isError = false;
-  constant_value_t result = node_constant_to_value(arena, vs, evaluatedNode, &callStack, &isError);
+  constant_value_t result = node_constant_to_value(evaluatedNode);
   if (isError)
     return ast_eval_res_error();
 

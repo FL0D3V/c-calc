@@ -1,9 +1,9 @@
 # Normal recursion (slow)
-#fib(n) = n <= 1 ? n : fib(n - 1) + fib(n - 2)
+fib(n) = n <= 1 ? n : fib(n - 1) + fib(n - 2)
 
 # Tail recursion (optimal)
-fib_iter(n, a, b) = n == 0 ? a : fib_iter(n - 1, b, a + b)
-fib(n) = fib_iter(n, 0, 1)
+#fib_iter(n, a, b) = n == 0 ? a : fib_iter(n - 1, b, a + b)
+#fib(n) = fib_iter(n, 0, 1)
 
 # Result gen
 fib0 = fib(0)
