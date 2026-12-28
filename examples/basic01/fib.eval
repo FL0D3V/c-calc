@@ -1,10 +1,11 @@
-# Normal recursion
-fib(n) = n <= 1 ? n : fib(n - 1) + fib(n - 2)
+# Normal recursion (slow)
+#fib(n) = n <= 1 ? n : fib(n - 1) + fib(n - 2)
 
-# Tail recursion
-#fib_iter(n, a, b) = n == 0 ? a : fib_iter(n - 1, b, a + b)
-#fib(n) = fib_iter(n, 0, 1)
+# Tail recursion (optimal)
+fib_iter(n, a, b) = n == 0 ? a : fib_iter(n - 1, b, a + b)
+fib(n) = fib_iter(n, 0, 1)
 
+# Result gen
 fib0 = fib(0)
 fib1 = fib(1)
 fib2 = fib(2)
@@ -19,6 +20,7 @@ fib10 = fib(10)
 fib11 = fib(11)
 fib12 = fib(12)
 
+# Checks
 = fib0
 = fib0 == 0
 = fib1

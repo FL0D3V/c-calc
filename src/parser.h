@@ -649,6 +649,9 @@ typedef struct
   string_slice_t name;
   // The assigned expression tree to this variable
   node_t *expression;
+  // The cached final evalued value used for avoiding evaluation of the same variable multiple times. This will store the final value.
+  // TODO: When the expression gets invalidated/changed, this value must be reset back to NULL so that the constant-evaluation sets it again with the new value!
+  node_t *cachedExpression;
 } node_constant_definition_t;
 
 typedef struct
@@ -749,9 +752,14 @@ typedef struct
 
 node_t *try_get_node_variable_expression(node_variable_t *var)
 {
+  ASSERT_NULL(var);
+
   switch (var->type)
   {
   case NV_CONST_VARIABLE_DEFINITION:
+    // TODO: Rethink! Maybe return the cached-value here directly if set, but this can change printing behavior when printing the variables after something which uses this var was evaluated.
+    // TODO: Rethink! Maybe just check in the eval constant node function if the cached value was already set and then early return with this value.
+    // return var->as.varDef.cachedExpression ? var->as.varDef.cachedExpression : var->as.varDef.expression;
     return var->as.varDef.expression;
   case NV_FUNCTION_DEFINITION:
     return var->as.funcDef.expression;
@@ -1351,6 +1359,7 @@ node_function_arg_definition_t *vs_get_func_arg_var(node_variable_store_t *vs, s
 
 void vs_push_func_args(arena_t *arena, node_variable_store_t *vs, node_function_definition_t *varFuncDef, node_func_args_t *funcArgs)
 {
+  ASSERT_NULL(arena);
   ASSERT_NULL(vs);
   ASSERT_NULL(varFuncDef);
   ASSERT_NULL(funcArgs);
@@ -2802,6 +2811,7 @@ parser_t parser_execute(arena_t *arena, lexer_t *lexer, bool usePrefixEqualsSign
   return parser_execute_ex(arena, lexer, &vs, usePrefixEqualsSign);
 }
 
+// TODO: Put everyting inside here into ast_eval_ex() at the constant evaluation. Use this function then only for results where the constant-type is set to CN_VALUE. Every other type should throw an error because it needs to be evaluated already. This should just be a helper function to get the constant-value.
 constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *vs, node_t *node, vs_call_stack_t *callStack, bool *isError)
 {
   ASSERT_NULL(arena);
@@ -2906,8 +2916,8 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
       return constant_value_integer(0);
     }
 
+    // TODO: Early return here if the var-type is a constant-var and if the cached value was already set. No further evaluation needed.
     node_t *varExpression = try_get_node_variable_expression(variable);
-
     ASSERT_NULL(varExpression);
 
     vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
@@ -2919,6 +2929,12 @@ constant_value_t node_constant_to_value(arena_t *arena, node_variable_store_t *v
       *isError = true;
       return constant_value_integer(0);
     }
+
+    // TODO: When implementing arena-rewinding change the arena to the persistent arena!
+    // TODO: When the expression gets invalidated/changed, this value must be reset too!
+    // if (variable->type == NV_CONST_VARIABLE_DEFINITION && !variable->as.varDef.cachedExpression)
+    // TODO: When the expression gets invalidated/changed, this value must be reset too!
+    //   variable->as.varDef.cachedExpression = deep_copy_const_node(arena, resNode);
 
     constant_value_t result = node_constant_to_value(arena, vs, resNode, callStack, isError);
     if (*isError)
@@ -5591,6 +5607,193 @@ node_t *ast_eval_buildin_func(arena_t *arena, node_variable_store_t *vs, line_po
   }
 }
 
+// TODO: Implement with 2 arenas in ast_eval (persistent- and eval-arena)
+node_t *arena_rewind_and_preserve_constant(arena_t *arena, arena_mark_t mark, line_pos_t resPos, node_t *result)
+{
+  ASSERT_NULL(arena);
+  if (!result)
+  {
+    arena_rewind(arena, mark);
+    return NULL;
+  }
+
+  if (result->type != NT_CONSTANT || (result->type != NT_CONSTANT && result->as.constant.type != CN_VALUE))
+    UNREACHABLE("Invalid node-type!");
+
+  // Stores flat node types on the stack. (constants like integer/float/boolean)
+  node_t node_copy = *result;
+  constant_value_t constant = node_copy.as.constant.as.value;
+
+  node_t stack_buf[64];
+  node_t *temp_items = NULL;
+  size_t count = 0;
+
+  if (constant.type == CVT_LIST)
+  {
+    count = constant.as.list.count;
+    node_t **old_items = constant.as.list.items;
+
+    if (count > 0 && old_items != NULL)
+    {
+      temp_items = (count <= 64) ? stack_buf : malloc(sizeof(node_t) * count);
+      for (size_t i = 0; i < count; ++i)
+      {
+        node_t *curr = old_items[i];
+        // Check if the item is a constant value and not of type list because nested lists are not allowed.
+        assert(curr->type == NT_CONSTANT && curr->as.constant.type == CN_VALUE && curr->as.constant.as.value.type != CVT_LIST);
+        temp_items[i] = *curr;
+      }
+    }
+  }
+
+  arena_rewind(arena, mark);
+
+  // node_t *clean_node = arena_alloc(arena, sizeof(node_t));
+  //  *clean_node = node_copy;
+  node_t *clean_node = node_constant(arena, resPos, base_node_constant(constant));
+
+  if (temp_items != NULL)
+  {
+    node_t **new_items = arena_alloc(arena, sizeof(node_t *) * count);
+    for (size_t i = 0; i < count; ++i)
+    {
+      new_items[i] = arena_alloc(arena, sizeof(node_t));
+      *new_items[i] = temp_items[i];
+    }
+
+    clean_node->as.constant.as.value.as.list.items = new_items;
+    clean_node->as.constant.as.value.as.list.capacity = count;
+
+    if (count > 64)
+      free(temp_items);
+  }
+
+  return clean_node;
+}
+
+node_t *ast_eval_constant(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_call_stack_t *callStack)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(vs);
+  ASSERT_NULL(expr);
+  ASSERT_NULL(callStack);
+
+  node_const_t *constant = &expr->as.constant;
+
+  switch (constant->type)
+  {
+  case CN_VALUE:
+  {
+    constant_value_t constValue = constant->as.value;
+
+    switch (constValue.type)
+    {
+    case CVT_BOOLEAN:
+    case CVT_INTEGER:
+    case CVT_FLOAT:
+      // Early return! Flat value found nothing more to evaluate.
+      return expr;
+    case CVT_LIST:
+    {
+      // TODO: Rethink! Maybe don't create a new list node, but just evaluate all items and set them again to the specific index if the item is not a constant-value.
+      list_constant_value_t evaluatedList = {0};
+      list_constant_value_t *list = &constValue.as.list;
+      assert(!list_const_val_empty(list));
+      for (size_t i = 0; i < list->count; ++i)
+      {
+        node_t *currNode = list_const_val_at(list, i);
+        ASSERT_NULL(currNode);
+        node_t *evaluatedNode = ast_eval_ex(arena, vs, currNode, callStack);
+        if (!evaluatedNode)
+          return NULL;
+        assert(evaluatedNode->type == NT_CONSTANT && evaluatedNode->as.constant.type == CN_VALUE);
+        constant_value_t *evalConst = &evaluatedNode->as.constant.as.value;
+        // Only numbers are allowed in lists.
+        if (!const_val_type_is_number(evalConst->type))
+        {
+          E_ERROR(evaluatedNode->pos, "Only numbers are allowed inside lists!");
+          return NULL;
+        }
+        list_const_val_append(arena, &evaluatedList, evaluatedNode);
+      }
+      return node_constant(arena, expr->pos, node_constant_list(evaluatedList));
+    }
+    case CVT_COUNT:
+    default:
+      UNREACHABLE("Invalid constant-value-type!");
+    }
+  }
+  case CN_BUILDIN_CONST:
+  {
+    e_math_constant_type mc = constant->as.buildinConstant;
+    if (mc == MC_INVALID)
+      UNREACHABLE("Invalid math-constant-type!");
+
+    return node_constant(arena, expr->pos, node_constant_float(mathConstantTypeValues[mc]));
+  }
+  case CN_VARIABLE:
+  {
+    string_slice_t *varName = &constant->as.variableName;
+
+    node_variable_t *variable = NULL;
+
+    // Check if the variable is a local function argument.
+    if (!vs_call_stack_empty(callStack) && vs_call_stack_current(callStack)->type != CSI_FUNC_ARG_VAR)
+      variable = vs_find_variable_func_arg(vs, varName, callStack);
+
+    bool isFuncArg = variable != NULL;
+
+    // Check if the variable is a global constant.
+    if (!variable)
+      variable = vs_find_variable_ex(vs, varName, NULL, FVM_CONST);
+
+    // Check if its another type
+    if (!variable)
+    {
+      variable = vs_find_variable_func_arg(vs, varName, callStack);
+      isFuncArg = true;
+    }
+
+    if (!variable)
+    {
+      E_ERROR_SS(expr->pos, "Variable '" SS_FMT "' not found!", varName);
+      return NULL;
+    }
+
+    if (!isFuncArg && !vs_call_stack_item_depth_check_valid(callStack, CSI_GLOBAL_VAR, varName))
+    {
+      E_ERROR_SS(expr->pos, "Recursion in value '" SS_FMT "' detected!", varName);
+      return NULL;
+    }
+
+    // TODO: Early return here if the var-type is a constant-var and if the cached value was already set. No further evaluation needed.
+
+    node_t *varExpression = try_get_node_variable_expression(variable);
+    ASSERT_NULL(varExpression);
+
+    vs_call_stack_push(arena, callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
+    node_t *resNode = ast_eval_ex(arena, vs, varExpression, callStack);
+    vs_call_stack_pop(callStack);
+
+    if (!resNode)
+      return NULL;
+
+    assert(resNode->type == NT_CONSTANT && resNode->as.constant.type == CN_VALUE);
+
+    // TODO: When implementing arena-rewinding change the arena to the persistent arena!
+    // TODO: When the expression gets invalidated/changed, this value must be reset too!
+    // if (variable->type == NV_CONST_VARIABLE_DEFINITION && !variable->as.varDef.cachedExpression)
+    // TODO: When the expression gets invalidated/changed, this value must be reset too!
+    //   variable->as.varDef.cachedExpression = deep_copy_const_node(arena, resNode);
+
+    return resNode;
+  }
+  case CN_COUNT:
+  default:
+    UNREACHABLE("Invalid constant node type!");
+  }
+}
+
 node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_call_stack_t *callStack)
 {
   ASSERT_NULL(arena);
@@ -5612,6 +5815,9 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
   }
   case NT_CONSTANT:
   {
+    // TODO: Rethink and test!
+    // return ast_eval_constant(arena, vs, expr, callStack);
+
     // Will evaluate down to a constant value type.
     constant_value_t value = node_constant_to_value(arena, vs, expr, callStack, &isError);
     if (isError)
@@ -5897,23 +6103,23 @@ node_t *ast_eval_ex(arena_t *arena, node_variable_store_t *vs, node_t *expr, vs_
         node_func_args_append(arena, &evaluatedFuncArgs, evaluatedArg);
       }
 
-      // TODO: Implement arena rewind!
-      // arena_mark_t mark = arena_snapshot(arena);
-
       vs_push_func_args(arena, vs, varFuncDef, &evaluatedFuncArgs);
       vs_call_stack_push(arena, callStack, funcName, CSI_FUNC_DEF_VAR);
+
+      // TODO: Implement arena-rewind!
+      //       - Implement a persistent_arena and eval_arena only for ast_eval(..)
+      //       - All persistent values like tokens from lexing, variables and raw expression AST's from each line, call-stack, func-arg-stack's stay in the persistent_arena (the main arena)
+      //       - The eval-arena will only be used inside ast_eval() and uses rewinding to save memory. Must be an extra arena, else func-arg-stack's will be invalidated in some big scripts like integral.
+      // arena_mark_t mark = arena_snapshot(arena);
+
       node_t *resultNode = ast_eval_ex(arena, vs, varFuncDef->expression, callStack);
       vs_call_stack_pop(callStack);
       vs_pop_func_args(vs, varFuncDef);
 
+      // return arena_rewind_and_preserve_constant(arena, mark, expr->pos, resultNode);
+
       if (!resultNode)
         return NULL;
-
-      // TODO: Implement arena rewind! Currently lists will not work!
-      // node_t buff = *resultNode;
-      // arena_rewind(arena, mark);
-      // resultNode = base_node(arena, resultNode->pos, resultNode->type);
-      // *resultNode = buff;
 
       constant_value_t result = node_constant_to_value(arena, vs, resultNode, callStack, &isError);
       if (isError)
