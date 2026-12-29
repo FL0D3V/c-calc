@@ -36,5 +36,4 @@ integral(a, b) = split_tree(a, b, 0.0001, max(11, ceil(abs(b - a) * 11)), 8)
 f(x) = max(0, sin(2 * PI * 50 * x))
 = integral(0, 1)
 = integral(0, 10)
-# "Arena-Rewind" must be added to the function evaluator because else the RAM will be full with millions of function calls which all save result value nodes.
-#= integral(0, 100)
+= integral(0, 100)

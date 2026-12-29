@@ -1,0 +1,4 @@
+test_list = linespacel(0, 10, 500)
+
+= suml(test_list)
+= dotl(test_list, test_list)
