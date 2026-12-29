@@ -24,7 +24,7 @@ debug: all
 # release: all
 
 release: CFLAGS += -O3
-release: CFLAGS += -g
+# release: CFLAGS += -g
 # release: CFLAGS += -fsanitize=address,undefined
 # release: CFLAGS += -mincoming-stack-boundary=3
 # release: LDFLAGS += -fsanitize=address,undefined

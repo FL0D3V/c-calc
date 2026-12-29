@@ -1463,7 +1463,14 @@ typedef struct
   arena_t arenaPersistent;
   arena_t arenaEval;
   vs_call_stack_t callStack;
+  // TODO: Put the variable-store here too!
 } eval_context_t;
+
+void eval_context_reset_temp_arena(eval_context_t *ctx)
+{
+  ASSERT_NULL(ctx);
+  arena_reset(&ctx->arenaEval);
+}
 
 void eval_context_free(eval_context_t *ctx)
 {
@@ -5935,65 +5942,72 @@ void node_print_result(eval_context_t *ctx, node_variable_store_t *vs, node_t *r
   printf(">>> ");
 
   if (result.isError)
-    printf("\033[31mERROR\033[0m\n");
-  else
   {
-    switch (result.value.type)
-    {
-    case CVT_BOOLEAN:
-      printf("\033[32m%s\033[0m\n", bool_cstr(result.value.as.boolean));
-      break;
-    case CVT_INTEGER:
-      printf("\033[32m" INTEGER_PRINT_FORMAT "\033[0m\n", result.value.as.integerValue);
-      break;
-    case CVT_FLOAT:
-      printf("\033[32m" FLOAT_PRINT_FORMAT "\033[0m\n", result.value.as.floatValue);
-      break;
-    case CVT_LIST:
-    {
-      list_constant_value_t *listVal = &result.value.as.list;
+    printf("\033[31mERROR\033[0m\n");
 
-      printf("[");
+    // Rewinds to the start of the eval-arena so multiple expressions won't clutter the memory.
+    eval_context_reset_temp_arena(ctx);
+    return;
+  }
 
-      for (size_t i = 0; i < listVal->count; ++i)
+  switch (result.value.type)
+  {
+  case CVT_BOOLEAN:
+    printf("\033[32m%s\033[0m\n", bool_cstr(result.value.as.boolean));
+    break;
+  case CVT_INTEGER:
+    printf("\033[32m" INTEGER_PRINT_FORMAT "\033[0m\n", result.value.as.integerValue);
+    break;
+  case CVT_FLOAT:
+    printf("\033[32m" FLOAT_PRINT_FORMAT "\033[0m\n", result.value.as.floatValue);
+    break;
+  case CVT_LIST:
+  {
+    list_constant_value_t *listVal = &result.value.as.list;
+
+    printf("[");
+
+    for (size_t i = 0; i < listVal->count; ++i)
+    {
+      node_t *item = list_const_val_at(listVal, i);
+      ASSERT_NULL(item);
+      assert(item->type == NT_CONSTANT);
+
+      node_const_t *constVal = &item->as.constant;
+      assert(constVal->type == CN_VALUE);
+
+      constant_value_t value = constVal->as.value;
+
+      switch (value.type)
       {
-        node_t *item = list_const_val_at(listVal, i);
-        ASSERT_NULL(item);
-        assert(item->type == NT_CONSTANT);
-
-        node_const_t *constVal = &item->as.constant;
-        assert(constVal->type == CN_VALUE);
-
-        constant_value_t value = constVal->as.value;
-
-        switch (value.type)
-        {
-        case CVT_INTEGER:
-          printf("\033[32m" INTEGER_PRINT_FORMAT "\033[0m", value.as.integerValue);
-          break;
-        case CVT_FLOAT:
-          printf("\033[32m" FLOAT_PRINT_FORMAT "\033[0m", value.as.floatValue);
-          break;
-        // Should not be allowed inside lists. Only numbers are valid.
-        case CVT_BOOLEAN:
-        case CVT_LIST:
-        case CVT_COUNT:
-        default:
-          UNREACHABLE("Invalid constant-value-type!");
-        }
-
-        if (i + 1 < listVal->count)
-          printf(", ");
+      case CVT_INTEGER:
+        printf("\033[32m" INTEGER_PRINT_FORMAT "\033[0m", value.as.integerValue);
+        break;
+      case CVT_FLOAT:
+        printf("\033[32m" FLOAT_PRINT_FORMAT "\033[0m", value.as.floatValue);
+        break;
+      // Should not be allowed inside lists. Only numbers are valid.
+      case CVT_BOOLEAN:
+      case CVT_LIST:
+      case CVT_COUNT:
+      default:
+        UNREACHABLE("Invalid constant-value-type!");
       }
 
-      printf("]\n");
+      if (i + 1 < listVal->count)
+        printf(", ");
     }
-    break;
-    case CVT_COUNT:
-    default:
-      UNREACHABLE("Invalid constant-value-type!");
-    }
+
+    printf("]\n");
   }
+  break;
+  case CVT_COUNT:
+  default:
+    UNREACHABLE("Invalid constant-value-type!");
+  }
+
+  // Rewinds to the start of the eval-arena so multiple expressions won't clutter the memory.
+  eval_context_reset_temp_arena(ctx);
 }
 
 void parser_eval(eval_context_t *ctx, parser_t *parser)
