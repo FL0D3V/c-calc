@@ -2977,6 +2977,7 @@ constant_value_t constant_value_list_operator(arena_t *arena, line_pos_t operato
     return constant_value_integer(0);
   }
   list_constant_value_t *valueList = &value.as.list;
+  // No empty lists allowed.
   assert(!list_const_val_empty(valueList));
   list_constant_value_t resultList = {0};
   for (size_t i = 0; i < valueList->count; ++i)
@@ -3022,6 +3023,7 @@ constant_value_t constant_value_list_sum_operator(arena_t *arena, line_pos_t ope
   }
   list_constant_value_t *leftList = &left.as.list;
   list_constant_value_t *rightList = &right.as.list;
+  // No empty lists allowed.
   assert(!list_const_val_empty(leftList));
   if (left.as.list.count != right.as.list.count)
   {
@@ -3033,17 +3035,13 @@ constant_value_t constant_value_list_sum_operator(arena_t *arena, line_pos_t ope
   {
     // Left
     node_t *lCurrNode = list_const_val_at(leftList, i);
-    assert(lCurrNode && lCurrNode->type == NT_CONSTANT && lCurrNode->as.constant.type == CN_VALUE);
-    constant_value_t leftConst = lCurrNode->as.constant.as.value;
-    // Only numbers are allowed in lists.
-    assert(const_val_type_is_number(leftConst.type));
+    constant_value_t leftConst = node_constant_to_value(lCurrNode);
+    assert(const_val_type_is_number(leftConst.type)); // Only numbers are allowed in lists.
 
     // Right
     node_t *rCurrNode = list_const_val_at(rightList, i);
-    assert(rCurrNode && rCurrNode->type == NT_CONSTANT && rCurrNode->as.constant.type == CN_VALUE);
-    constant_value_t rightConst = rCurrNode->as.constant.as.value;
-    // Only numbers are allowed in lists.
-    assert(const_val_type_is_number(rightConst.type));
+    constant_value_t rightConst = node_constant_to_value(rCurrNode);
+    assert(const_val_type_is_number(rightConst.type)); // Only numbers are allowed in lists.
 
     // Result
     constant_value_t resultConst = operatorFunc(arena, operatorPos, leftConst, rightConst, error);
@@ -3057,6 +3055,67 @@ constant_value_t constant_value_list_sum_operator(arena_t *arena, line_pos_t ope
     list_const_val_append(arena, &resultList, node_constant(arena, operatorPos, base_node_constant(resultConst)));
   }
   return constant_value_list(resultList);
+}
+
+typedef constant_value_t (*constant_value_reduce_func)(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error);
+
+// TODO: Rethink how to compare lists. Should every entry be compared inidiviually or should all numbers be summed up and the result value compared?
+constant_value_t constant_value_list_compare(constant_value_t left, constant_value_t right, constant_value_reduce_func reduceFunc, e_constant_operator_op_err_type *error)
+{
+  ASSERT_NULL(reduceFunc);
+  ASSERT_NULL(error);
+  if (*error != COE_OK)
+    return constant_value_integer(0);
+  if (left.type != CVT_LIST)
+  {
+    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    return constant_value_integer(0);
+  }
+  if (right.type != CVT_LIST)
+  {
+    *error = COE_INVALID_TYPE;
+    return constant_value_integer(0);
+  }
+  list_constant_value_t *leftList = &left.as.list;
+  list_constant_value_t *rightList = &right.as.list;
+  // No empty lists allowed.
+  assert(!list_const_val_empty(leftList));
+  if (left.as.list.count != right.as.list.count)
+  {
+    *error = COE_LISTS_NOT_EQUAL_LENGTH;
+    return constant_value_integer(0);
+  }
+  bool result = true;
+  for (size_t i = 0; i < leftList->count; ++i)
+  {
+    // Left
+    node_t *lCurrNode = list_const_val_at(leftList, i);
+    constant_value_t leftConst = node_constant_to_value(lCurrNode);
+    // Only numbers are allowed in lists.
+    assert(const_val_type_is_number(leftConst.type));
+
+    // Right
+    node_t *rCurrNode = list_const_val_at(rightList, i);
+    constant_value_t rightConst = node_constant_to_value(rCurrNode);
+    // Only numbers are allowed in lists.
+    assert(const_val_type_is_number(rightConst.type));
+
+    // Result
+    constant_value_t resultConst = reduceFunc(leftConst, rightConst, error);
+    if (*error != COE_OK)
+    {
+      handle_constant_operator_op_error_codes(lCurrNode->pos, rCurrNode->pos, *error);
+      *error = COE_ERROR_HANDLED_IN_LIST_FUNC;
+      return constant_value_integer(0);
+    }
+    // Result must be a boolean.
+    assert(resultConst.type == CVT_BOOLEAN);
+    result = result && resultConst.as.boolean;
+    // Early return false if list not equal.
+    if (!result)
+      return constant_value_boolean(false);
+  }
+  return constant_value_boolean(result);
 }
 
 constant_value_t constant_value_unary_plus(arena_t *arena, line_pos_t operatorPos, constant_value_t value, e_constant_operator_op_err_type *error)
@@ -3597,8 +3656,10 @@ constant_value_t constant_value_smaller_than(constant_value_t left, constant_val
   }
   case CVT_LIST:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_integer(0);
+    // TODO: Rethink!
+    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    // return constant_value_integer(0);
+    return constant_value_list_compare(left, right, constant_value_smaller_than, error);
   }
   case CVT_COUNT:
   default:
@@ -3641,8 +3702,10 @@ constant_value_t constant_value_bigger_than(constant_value_t left, constant_valu
   }
   case CVT_LIST:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_integer(0);
+    // TODO: Rethink!
+    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    // return constant_value_integer(0);
+    return constant_value_list_compare(left, right, constant_value_bigger_than, error);
   }
   case CVT_COUNT:
   default:
@@ -3689,8 +3752,10 @@ constant_value_t constant_value_equals_equals(constant_value_t left, constant_va
   }
   case CVT_LIST:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_integer(0);
+    // TODO: Rethink!
+    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    // return constant_value_integer(0);
+    return constant_value_list_compare(left, right, constant_value_equals_equals, error);
   }
   case CVT_COUNT:
   default:
@@ -3737,8 +3802,10 @@ constant_value_t constant_value_not_equals(constant_value_t left, constant_value
   }
   case CVT_LIST:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_integer(0);
+    // TODO: Rethink!
+    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    // return constant_value_integer(0);
+    return constant_value_list_compare(left, right, constant_value_not_equals, error);
   }
   case CVT_COUNT:
   default:
@@ -3781,8 +3848,10 @@ constant_value_t constant_value_smaller_than_or_equals(constant_value_t left, co
   }
   case CVT_LIST:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_integer(0);
+    // TODO: Rethink!
+    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    // return constant_value_integer(0);
+    return constant_value_list_compare(left, right, constant_value_smaller_than_or_equals, error);
   }
   case CVT_COUNT:
   default:
@@ -3825,8 +3894,10 @@ constant_value_t constant_value_bigger_than_or_equals(constant_value_t left, con
   }
   case CVT_LIST:
   {
-    *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    return constant_value_integer(0);
+    // TODO: Rethink!
+    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
+    // return constant_value_integer(0);
+    return constant_value_list_compare(left, right, constant_value_bigger_than_or_equals, error);
   }
   case CVT_COUNT:
   default:
