@@ -20,9 +20,6 @@ all: $(EXE)
 debug: CFLAGS += -ggdb
 debug: all
 
-# release: CFLAGS += -O3
-# release: all
-
 release: CFLAGS += -O3
 # release: CFLAGS += -g
 # release: CFLAGS += -fsanitize=address,undefined

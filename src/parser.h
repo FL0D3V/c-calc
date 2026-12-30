@@ -1431,31 +1431,13 @@ node_t *node_exprs_at(node_expressions_list_t *exprs, size_t index)
   return exprs->items[index];
 }
 
-void node_exprs_add(arena_t *arena, node_expressions_list_t *result, node_t *node)
+void node_exprs_add(arena_t *arena, node_expressions_list_t *list, node_t *node)
 {
   ASSERT_NULL(arena);
-  ASSERT_NULL(result);
+  ASSERT_NULL(list);
   ASSERT_NULL(node);
 
-  arena_da_append(arena, result, node);
-}
-
-typedef struct
-{
-  node_variable_store_t vs;
-  node_expressions_list_t exprs;
-} parser_t;
-
-bool parser_contains_variables(parser_t *parser)
-{
-  ASSERT_NULL(parser);
-  return parser->vs.count > 0;
-}
-
-bool parser_contains_expressions(parser_t *parser)
-{
-  ASSERT_NULL(parser);
-  return parser->exprs.count > 0;
+  arena_da_append(arena, list, node);
 }
 
 typedef struct
@@ -1463,8 +1445,21 @@ typedef struct
   arena_t arenaPersistent;
   arena_t arenaEval;
   vs_call_stack_t callStack;
-  // TODO: Put the variable-store here too!
+  node_variable_store_t vs;
+  node_expressions_list_t exprs;
 } eval_context_t;
+
+bool eval_context_variables_empty(eval_context_t *ctx)
+{
+  ASSERT_NULL(ctx);
+  return vs_empty(&ctx->vs);
+}
+
+bool eval_context_expressions_empty(eval_context_t *ctx)
+{
+  ASSERT_NULL(ctx);
+  return node_exprs_empty(&ctx->exprs);
+}
 
 void eval_context_reset_temp_arena(eval_context_t *ctx)
 {
@@ -1503,9 +1498,9 @@ ast_eval_res_t ast_eval_res_error()
 }
 
 // Variable parsing
-bool try_parse_const_variable(arena_t *arena, node_variable_store_t *vs, lexer_t *lexer, bool *isError);
-bool try_parse_func_variable(arena_t *arena, node_variable_store_t *vs, lexer_t *lexer, bool *isError);
-void print_variables(eval_context_t *ctx, node_variable_store_t *vs, bool showValue, bool indented, bool printNewLineBetween);
+bool try_parse_const_variable(eval_context_t *ctx, lexer_t *lexer, bool *isError);
+bool try_parse_func_variable(eval_context_t *ctx, lexer_t *lexer, bool *isError);
+void print_variables(eval_context_t *ctx, bool showValue, bool indented, bool printNewLineBetween);
 
 // Expression parsing
 node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
@@ -1521,25 +1516,23 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
 node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError);
 node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *isError);
-bool try_parse_expression(arena_t *arena, node_expressions_list_t *exprs, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign);
-parser_t parser_execute_ex(arena_t *arena, lexer_t *lexer, node_variable_store_t *vs, bool usePrefixEqualsSign);
-parser_t parser_execute(arena_t *arena, lexer_t *lexer, bool usePrefixEqualsSign);
+bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign);
+void parser_execute(eval_context_t *ctx, lexer_t *lexer, bool usePrefixEqualsSign);
 
 // Parser result
-void node_print_result(eval_context_t *ctx, node_variable_store_t *vs, node_t *root);
-void parser_eval(eval_context_t *ctx, parser_t *parser);
-void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node, bool indented, size_t depth);
-void print_node(eval_context_t *ctx, node_variable_store_t *vs, node_t *root, bool indented);
-void print_node_simple(eval_context_t *ctx, node_t *node, bool indented);
-void print_expressions(eval_context_t *ctx, node_variable_store_t *vs, node_expressions_list_t *exprs, bool indented, bool printNewLineBetween);
-void print_parser(eval_context_t *ctx, parser_t *parser, bool indented, bool showVariableValues, bool printNewLineBetween);
+void node_print_result(eval_context_t *ctx, node_t *root);
+void parser_eval(eval_context_t *ctx);
+void print_node_ex(eval_context_t *ctx, node_t *node, bool indented, size_t depth);
+void print_node(eval_context_t *ctx, node_t *root, bool indented);
+void print_expressions(eval_context_t *ctx, bool indented, bool printNewLineBetween);
+void print_parser(eval_context_t *ctx, bool indented, bool showVariableValues, bool printNewLineBetween);
 
 // Expression evaluation
 constant_value_t node_constant_to_value(node_t *node);
 node_t *ast_eval_binop(arena_t *arena, line_pos_t pos, e_operator_type op, node_t *lhs, node_t *rhs);
-node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args);
-node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr);
-ast_eval_res_t ast_eval(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr);
+node_t *ast_eval_buildin_func(eval_context_t *ctx, line_pos_t pos, e_function_type ft, node_func_args_t *args);
+node_t *ast_eval_ex(eval_context_t *ctx, node_t *expr);
+ast_eval_res_t ast_eval(eval_context_t *ctx, node_t *expr);
 
 typedef struct
 {
@@ -1550,13 +1543,12 @@ typedef struct
 } node_test_t;
 
 bool handle_test_result(node_test_t *test, const char *name, ast_eval_res_t *evalResult);
-bool execute_test(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *test, bool verbose, bool indented);
-bool execute_tests(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *tests, size_t totalTests, bool verbose);
+bool execute_test(eval_context_t *ctx, node_test_t *test, bool verbose, bool indented);
+bool execute_tests(eval_context_t *ctx, node_test_t *tests, size_t totalTests, bool verbose);
 
-bool try_parse_const_variable(arena_t *arena, node_variable_store_t *vs, lexer_t *lexer, bool *isError)
+bool try_parse_const_variable(eval_context_t *ctx, lexer_t *lexer, bool *isError)
 {
-  ASSERT_NULL(vs);
-  ASSERT_NULL(arena);
+  ASSERT_NULL(ctx);
   ASSERT_NULL(lexer);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
@@ -1596,7 +1588,7 @@ bool try_parse_const_variable(arena_t *arena, node_variable_store_t *vs, lexer_t
   }
 
   size_t stackSize = 0;
-  node_t *expression = try_parse_expression_base(arena, lexer, &stackSize, isError);
+  node_t *expression = try_parse_expression_base(&ctx->arenaPersistent, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
   if (!expression || *isError)
@@ -1607,14 +1599,14 @@ bool try_parse_const_variable(arena_t *arena, node_variable_store_t *vs, lexer_t
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &varNameTok->as.symbol, NULL, varNameTok->pos))
+  if (!vs_check_variable_name_errors(&ctx->vs, &varNameTok->as.symbol, NULL, varNameTok->pos))
   {
     *isError = true;
     return false;
   }
 
   // Create and add a new variable.
-  vs_push_constant_variable(arena, vs, varNameTok->as.symbol, expression);
+  vs_push_constant_variable(&ctx->arenaPersistent, &ctx->vs, varNameTok->as.symbol, expression);
 
   return true;
 }
@@ -1643,10 +1635,9 @@ bool func_arg_name_valid(node_variable_store_t *vs, string_slice_t *funcName, no
   return true;
 }
 
-bool try_parse_func_variable(arena_t *arena, node_variable_store_t *vs, lexer_t *lexer, bool *isError)
+bool try_parse_func_variable(eval_context_t *ctx, lexer_t *lexer, bool *isError)
 {
-  ASSERT_NULL(vs);
-  ASSERT_NULL(arena);
+  ASSERT_NULL(ctx);
   ASSERT_NULL(lexer);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
@@ -1702,7 +1693,7 @@ bool try_parse_func_variable(arena_t *arena, node_variable_store_t *vs, lexer_t 
       token_t *argNameTok = lex_current(lexer);
 
       // Check if function argument is already used.
-      if (!func_arg_name_valid(vs, &funcNameTok->as.symbol, &funcArgs, &argNameTok->as.symbol, argNameTok->pos))
+      if (!func_arg_name_valid(&ctx->vs, &funcNameTok->as.symbol, &funcArgs, &argNameTok->as.symbol, argNameTok->pos))
       {
         *isError = true;
         return false;
@@ -1713,7 +1704,7 @@ bool try_parse_func_variable(arena_t *arena, node_variable_store_t *vs, lexer_t 
         return false;
 
       // Add the argument if valid.
-      node_func_def_args_append(arena, &funcArgs, argNameTok->as.symbol);
+      node_func_def_args_append(&ctx->arenaPersistent, &funcArgs, argNameTok->as.symbol);
     }
     // Continue to next arg name.
     else if (lex_current_is_specific_literal(lexer, CLT_COMMA))
@@ -1780,7 +1771,7 @@ bool try_parse_func_variable(arena_t *arena, node_variable_store_t *vs, lexer_t 
   }
 
   size_t stackSize = 0;
-  node_t *expression = try_parse_expression_base(arena, lexer, &stackSize, isError);
+  node_t *expression = try_parse_expression_base(&ctx->arenaPersistent, lexer, &stackSize, isError);
   assert(stackSize == 0);
 
   if (!expression || *isError)
@@ -1791,33 +1782,32 @@ bool try_parse_func_variable(arena_t *arena, node_variable_store_t *vs, lexer_t 
   }
 
   // Checks if the variable name is already used
-  if (!vs_check_variable_name_errors(vs, &funcNameTok->as.symbol, NULL, funcNameTok->pos))
+  if (!vs_check_variable_name_errors(&ctx->vs, &funcNameTok->as.symbol, NULL, funcNameTok->pos))
   {
     *isError = true;
     return false;
   }
 
-  vs_push_function_variable(arena, vs, funcNameTok->as.symbol, funcArgs, expression);
+  vs_push_function_variable(&ctx->arenaPersistent, &ctx->vs, funcNameTok->as.symbol, funcArgs, expression);
 
   return true;
 }
 
-void print_variables(eval_context_t *ctx, node_variable_store_t *vs, bool showValue, bool indented, bool printNewLineBetween)
+void print_variables(eval_context_t *ctx, bool showValue, bool indented, bool printNewLineBetween)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
 
-  if (vs_empty(vs))
+  if (vs_empty(&ctx->vs))
   {
     printf("No variables found.\n");
     return;
   }
 
-  printf("Printing variables (%zu):\n", vs->count);
+  printf("Printing variables (%zu):\n", ctx->vs.count);
 
-  for (size_t i = 0; i < vs->count; ++i)
+  for (size_t i = 0; i < ctx->vs.count; ++i)
   {
-    node_variable_t *variable = vs_at(vs, i);
+    node_variable_t *variable = vs_at(&ctx->vs, i);
 
     switch (variable->type)
     {
@@ -1862,7 +1852,7 @@ void print_variables(eval_context_t *ctx, node_variable_store_t *vs, bool showVa
     if (showValue && varExpression)
     {
       printf(" ->%s", indented ? "\n" : " ");
-      print_node_ex(ctx, vs, varExpression, indented, 1);
+      print_node_ex(ctx, varExpression, indented, 1);
     }
 
     printf("\n");
@@ -1872,7 +1862,7 @@ void print_variables(eval_context_t *ctx, node_variable_store_t *vs, bool showVa
 
     assert(ctx->callStack.count == 0);
 
-    if (printNewLineBetween && i < vs->count - 1)
+    if (printNewLineBetween && i < ctx->vs.count - 1)
       printf("\n");
   }
 }
@@ -2408,7 +2398,7 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
   if (!node)
   {
     *isError = true;
-    S_ERROR_SV(lex_current_line_pos(lexer), "Expected an expression but got: '" SV_FMT "'", &lex_current(lexer)->in);
+    S_ERROR_SV(lex_current_line_pos(lexer), "Unexpected token: '" SV_FMT "'", &lex_current(lexer)->in);
   }
 
   return node;
@@ -2663,6 +2653,7 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   if (*isError)
     return NULL;
 
+  // Probably not needed but catches all problems if code something wrong in the future.
   if (!root || !lex_at_end(lexer))
   {
     *isError = true;
@@ -2718,6 +2709,7 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   if (*isError)
     return NULL;
 
+  // Probably not needed but catches all problems if code something wrong in the future.
   if (!root || !lex_at_end(lexer))
   {
     *isError = true;
@@ -2738,11 +2730,10 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
 }
 
 // Example input: "= 10 * 5 + PI" or "10 * 5 + PI"
-bool try_parse_expression(arena_t *arena, node_expressions_list_t *exprs, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign)
+bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign)
 {
-  ASSERT_NULL(arena);
+  ASSERT_NULL(ctx);
   ASSERT_NULL(lexer);
-  ASSERT_NULL(exprs);
   ASSERT_NULL(isError);
   assert(lex_is_valid(lexer));
 
@@ -2752,26 +2743,23 @@ bool try_parse_expression(arena_t *arena, node_expressions_list_t *exprs, lexer_
   node_t *root = NULL;
 
   if (usePrefixEqualsSign)
-    root = try_parse_expression_with_equals(arena, lexer, isError);
+    root = try_parse_expression_with_equals(&ctx->arenaPersistent, lexer, isError);
   else
-    root = try_parse_expression_without_equals(arena, lexer, isError);
+    root = try_parse_expression_without_equals(&ctx->arenaPersistent, lexer, isError);
 
   if (!root || *isError)
     return false;
 
-  node_exprs_add(arena, exprs, root);
+  node_exprs_add(&ctx->arenaPersistent, &ctx->exprs, root);
 
   return true;
 }
 
-parser_t parser_execute_ex(arena_t *arena, lexer_t *lexer, node_variable_store_t *vs, bool usePrefixEqualsSign)
+void parser_execute(eval_context_t *ctx, lexer_t *lexer, bool usePrefixEqualsSign)
 {
-  ASSERT_NULL(arena);
+  ASSERT_NULL(ctx);
   ASSERT_NULL(lexer);
-  ASSERT_NULL(vs);
   assert(lex_is_valid(lexer));
-
-  node_expressions_list_t exprs = {0};
 
   lex_reset_pos(lexer);
 
@@ -2779,19 +2767,19 @@ parser_t parser_execute_ex(arena_t *arena, lexer_t *lexer, node_variable_store_t
   {
     bool isError = false;
 
-    if (!try_parse_const_variable(arena, vs, lexer, &isError))
+    if (!try_parse_const_variable(ctx, lexer, &isError))
     {
       if (!isError)
       {
         lex_reset_to_start_of_line(lexer);
 
-        if (!try_parse_func_variable(arena, vs, lexer, &isError))
+        if (!try_parse_func_variable(ctx, lexer, &isError))
         {
           if (!isError)
           {
             lex_reset_to_start_of_line(lexer);
 
-            if (!try_parse_expression(arena, &exprs, lexer, &isError, usePrefixEqualsSign))
+            if (!try_parse_expression(ctx, lexer, &isError, usePrefixEqualsSign))
             {
               // Unhandled tokens or new-lines will be handled here.
               lex_seek_till_end(lexer);
@@ -2811,23 +2799,6 @@ parser_t parser_execute_ex(arena_t *arena, lexer_t *lexer, node_variable_store_t
   }
 
   assert(lex_at_eof(lexer));
-
-  return (parser_t){
-      .vs = *vs,
-      .exprs = exprs,
-  };
-}
-
-parser_t parser_execute(arena_t *arena, lexer_t *lexer, bool usePrefixEqualsSign)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  assert(lex_is_valid(lexer));
-
-  // TODO: Put into eval_context_t
-  node_variable_store_t vs = {0};
-
-  return parser_execute_ex(arena, lexer, &vs, usePrefixEqualsSign);
 }
 
 // 'node' must be evaluated before using this method.
@@ -4496,10 +4467,9 @@ node_t *ast_eval_step_list_func(arena_t *arena, line_pos_t pos, constant_value_t
 }
 
 // TODO: Cleanup the function calls with smaller methods which return specific values. Currently there is a lot of copy paste code.
-node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, line_pos_t pos, e_function_type ft, node_func_args_t *args)
+node_t *ast_eval_buildin_func(eval_context_t *ctx, line_pos_t pos, e_function_type ft, node_func_args_t *args)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(args);
 
   e_constant_value_to_double_err_type error = CVDC_OK;
@@ -4513,7 +4483,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4532,7 +4502,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4551,7 +4521,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg1 = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg1 = ast_eval_ex(ctx, args->items[0]);
     if (!arg1)
       return NULL;
     constant_value_t constValue1 = node_constant_to_value(arg1);
@@ -4561,7 +4531,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
-    node_t *arg2 = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *arg2 = ast_eval_ex(ctx, args->items[1]);
     if (!arg2)
       return NULL;
     constant_value_t constValue2 = node_constant_to_value(arg2);
@@ -4580,7 +4550,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4599,7 +4569,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4618,7 +4588,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4637,7 +4607,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg1 = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg1 = ast_eval_ex(ctx, args->items[0]);
     if (!arg1)
       return NULL;
     constant_value_t constValue1 = node_constant_to_value(arg1);
@@ -4647,7 +4617,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
-    node_t *arg2 = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *arg2 = ast_eval_ex(ctx, args->items[1]);
     if (!arg2)
       return NULL;
     constant_value_t constValue2 = node_constant_to_value(arg2);
@@ -4666,7 +4636,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg1 = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg1 = ast_eval_ex(ctx, args->items[0]);
     if (!arg1)
       return NULL;
     constant_value_t constValue1 = node_constant_to_value(arg1);
@@ -4676,7 +4646,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
-    node_t *arg2 = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *arg2 = ast_eval_ex(ctx, args->items[1]);
     if (!arg2)
       return NULL;
     constant_value_t constValue2 = node_constant_to_value(arg2);
@@ -4695,7 +4665,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4714,7 +4684,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4733,7 +4703,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4752,7 +4722,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4771,7 +4741,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *argValue = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argValue = ast_eval_ex(ctx, args->items[0]);
     if (!argValue)
       return NULL;
     constant_value_t constValue = node_constant_to_value(argValue);
@@ -4781,7 +4751,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       handle_constant_value_to_floating_point_num_error_codes(argValue->pos, error);
       return NULL;
     }
-    node_t *argExponent = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *argExponent = ast_eval_ex(ctx, args->items[1]);
     if (!argExponent)
       return NULL;
     constant_value_t constantValExponent = node_constant_to_value(argExponent);
@@ -4799,7 +4769,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4818,7 +4788,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4837,7 +4807,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4856,7 +4826,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4875,7 +4845,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4894,7 +4864,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4913,7 +4883,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4932,7 +4902,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4951,7 +4921,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -4970,7 +4940,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes two arguments!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg1 = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg1 = ast_eval_ex(ctx, args->items[0]);
     if (!arg1)
       return NULL;
     constant_value_t constValue1 = node_constant_to_value(arg1);
@@ -4980,7 +4950,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       handle_constant_value_to_floating_point_num_error_codes(arg1->pos, error);
       return NULL;
     }
-    node_t *arg2 = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *arg2 = ast_eval_ex(ctx, args->items[1]);
     if (!arg2)
       return NULL;
     constant_value_t constValue2 = node_constant_to_value(arg2);
@@ -4999,7 +4969,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -5018,7 +4988,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *arg = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *arg = ast_eval_ex(ctx, args->items[0]);
     if (!arg)
       return NULL;
     constant_value_t constValue = node_constant_to_value(arg);
@@ -5037,7 +5007,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *argList = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argList = ast_eval_ex(ctx, args->items[0]);
     if (!argList)
       return NULL;
     constant_value_t constValList = node_constant_to_value(argList);
@@ -5056,7 +5026,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argLength = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argLength = ast_eval_ex(ctx, args->items[0]);
     if (!argLength)
       return NULL;
     constant_value_t constValLength = node_constant_to_value(argLength);
@@ -5075,7 +5045,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
     size_t length = (size_t)constValLength.as.integerValue;
     assert(length > 0);
 
-    node_t *argValue = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *argValue = ast_eval_ex(ctx, args->items[1]);
     if (!argValue)
       return NULL;
     constant_value_t constValue = node_constant_to_value(argValue);
@@ -5110,7 +5080,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argStart = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argStart = ast_eval_ex(ctx, args->items[0]);
     if (!argStart)
       return NULL;
     constant_value_t constValStart = node_constant_to_value(argStart);
@@ -5121,7 +5091,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argEnd = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *argEnd = ast_eval_ex(ctx, args->items[1]);
     if (!argEnd)
       return NULL;
     constant_value_t constValEnd = node_constant_to_value(argEnd);
@@ -5132,7 +5102,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argLength = ast_eval_ex(ctx, vs, args->items[2]);
+    node_t *argLength = ast_eval_ex(ctx, args->items[2]);
     if (!argLength)
       return NULL;
     constant_value_t constValLength = node_constant_to_value(argLength);
@@ -5221,7 +5191,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argStart = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argStart = ast_eval_ex(ctx, args->items[0]);
     if (!argStart)
       return NULL;
     constant_value_t constValStart = node_constant_to_value(argStart);
@@ -5238,7 +5208,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argEnd = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *argEnd = ast_eval_ex(ctx, args->items[1]);
     if (!argEnd)
       return NULL;
     constant_value_t constValEnd = node_constant_to_value(argEnd);
@@ -5255,7 +5225,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argStep = ast_eval_ex(ctx, vs, args->items[2]);
+    node_t *argStep = ast_eval_ex(ctx, args->items[2]);
     if (!argStep)
       return NULL;
     constant_value_t constValStep = node_constant_to_value(argStep);
@@ -5292,7 +5262,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *argList = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argList = ast_eval_ex(ctx, args->items[0]);
     if (!argList)
       return NULL;
     constant_value_t constValList = node_constant_to_value(argList);
@@ -5312,7 +5282,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *argList = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argList = ast_eval_ex(ctx, args->items[0]);
     if (!argList)
       return NULL;
     constant_value_t constValList = node_constant_to_value(argList);
@@ -5332,7 +5302,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *argList = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argList = ast_eval_ex(ctx, args->items[0]);
     if (!argList)
       return NULL;
     constant_value_t constValList = node_constant_to_value(argList);
@@ -5352,7 +5322,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       E_ERROR_EX(pos, "%s() takes one argument!", functionTypeIdentifiers[ft]);
       return NULL;
     }
-    node_t *argList = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argList = ast_eval_ex(ctx, args->items[0]);
     if (!argList)
       return NULL;
     constant_value_t constValList = node_constant_to_value(argList);
@@ -5373,7 +5343,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
       return NULL;
     }
 
-    node_t *argList1 = ast_eval_ex(ctx, vs, args->items[0]);
+    node_t *argList1 = ast_eval_ex(ctx, args->items[0]);
     if (!argList1)
       return NULL;
     constant_value_t constValList1 = node_constant_to_value(argList1);
@@ -5384,7 +5354,7 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
     }
     assert(!list_const_val_empty(&constValList1.as.list));
 
-    node_t *argList2 = ast_eval_ex(ctx, vs, args->items[1]);
+    node_t *argList2 = ast_eval_ex(ctx, args->items[1]);
     if (!argList2)
       return NULL;
     constant_value_t constValList2 = node_constant_to_value(argList2);
@@ -5413,7 +5383,6 @@ node_t *ast_eval_buildin_func(eval_context_t *ctx, node_variable_store_t *vs, li
   }
 }
 
-// TODO: Implement with 2 arenas in ast_eval (persistent- and eval-arena)
 node_t *arena_rewind_and_preserve_constant(arena_t *arena, arena_mark_t mark, line_pos_t resPos, node_t *result)
 {
   ASSERT_NULL(arena);
@@ -5514,10 +5483,9 @@ node_t *deep_copy_const_node(arena_t *targetArena, node_t *src)
   return copy;
 }
 
-node_t *ast_eval_constant(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr)
+node_t *ast_eval_constant(eval_context_t *ctx, node_t *expr)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(expr);
   assert(expr->type == NT_CONSTANT);
 
@@ -5546,7 +5514,7 @@ node_t *ast_eval_constant(eval_context_t *ctx, node_variable_store_t *vs, node_t
       {
         node_t *currNode = list_const_val_at(list, i);
         ASSERT_NULL(currNode);
-        node_t *evaluatedNode = ast_eval_ex(ctx, vs, currNode);
+        node_t *evaluatedNode = ast_eval_ex(ctx, currNode);
         if (!evaluatedNode)
           return NULL;
         assert(evaluatedNode->type == NT_CONSTANT && evaluatedNode->as.constant.type == CN_VALUE);
@@ -5582,18 +5550,18 @@ node_t *ast_eval_constant(eval_context_t *ctx, node_variable_store_t *vs, node_t
 
     // Check if the variable is a local function argument.
     if (!vs_call_stack_empty(&ctx->callStack) && vs_call_stack_current(&ctx->callStack)->type != CSI_FUNC_ARG_VAR)
-      variable = vs_find_variable_func_arg(vs, varName, &ctx->callStack);
+      variable = vs_find_variable_func_arg(&ctx->vs, varName, &ctx->callStack);
 
     bool isFuncArg = variable != NULL;
 
     // Check if the variable is a global constant.
     if (!variable)
-      variable = vs_find_variable_ex(vs, varName, NULL, FVM_CONST);
+      variable = vs_find_variable_ex(&ctx->vs, varName, NULL, FVM_CONST);
 
     // Check if its another type
     if (!variable)
     {
-      variable = vs_find_variable_func_arg(vs, varName, &ctx->callStack);
+      variable = vs_find_variable_func_arg(&ctx->vs, varName, &ctx->callStack);
       isFuncArg = true;
     }
 
@@ -5619,7 +5587,7 @@ node_t *ast_eval_constant(eval_context_t *ctx, node_variable_store_t *vs, node_t
     ASSERT_NULL(varExpression);
 
     vs_call_stack_push(&ctx->arenaPersistent, &ctx->callStack, varName, isFuncArg ? CSI_FUNC_ARG_VAR : CSI_GLOBAL_VAR);
-    node_t *resNode = ast_eval_ex(ctx, vs, varExpression);
+    node_t *resNode = ast_eval_ex(ctx, varExpression);
     vs_call_stack_pop(&ctx->callStack);
 
     assert(!resNode || (resNode->type == NT_CONSTANT && resNode->as.constant.type == CN_VALUE));
@@ -5639,10 +5607,9 @@ node_t *ast_eval_constant(eval_context_t *ctx, node_variable_store_t *vs, node_t
   }
 }
 
-node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr)
+node_t *ast_eval_ex(eval_context_t *ctx, node_t *expr)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(expr);
 
   switch (expr->type)
@@ -5651,7 +5618,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
   {
     node_expression_header_t *header = &expr->as.exprHeader;
     ASSERT_NULL(header->child);
-    node_t *child = ast_eval_ex(ctx, vs, header->child);
+    node_t *child = ast_eval_ex(ctx, header->child);
     if (!child)
       return NULL;
     return node_constant(&ctx->arenaEval, expr->pos, child->as.constant);
@@ -5659,7 +5626,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
   case NT_CONSTANT:
   {
     // Will evaluate down to a constant value type.
-    return ast_eval_constant(ctx, vs, expr);
+    return ast_eval_constant(ctx, expr);
   }
   case NT_UNARY:
   {
@@ -5670,7 +5637,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
       E_ERROR(unary->child->pos, "Nested unary operator found!");
       return NULL;
     }
-    node_t *child = ast_eval_ex(ctx, vs, unary->child);
+    node_t *child = ast_eval_ex(ctx, unary->child);
     if (!child)
       return NULL;
     return ast_eval_unary(&ctx->arenaEval, expr->pos, child, unary->type);
@@ -5680,7 +5647,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
     node_postfix_t *postfix = &expr->as.postfix;
     ASSERT_NULL(postfix->child);
 
-    node_t *child = ast_eval_ex(ctx, vs, postfix->child);
+    node_t *child = ast_eval_ex(ctx, postfix->child);
     if (!child)
       return NULL;
     constant_value_t valueConst = node_constant_to_value(child);
@@ -5700,7 +5667,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
     case NP_LIST_AT_INDEX:
     {
       ASSERT_NULL(postfix->listIndex);
-      node_t *listIndex = ast_eval_ex(ctx, vs, postfix->listIndex);
+      node_t *listIndex = ast_eval_ex(ctx, postfix->listIndex);
       if (!listIndex)
         return NULL;
       constant_value_t listIndexConst = node_constant_to_value(listIndex);
@@ -5725,7 +5692,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
     ASSERT_NULL(ternary->trueBranch);
     ASSERT_NULL(ternary->falseBranch);
 
-    node_t *conditionNode = ast_eval_ex(ctx, vs, ternary->condition);
+    node_t *conditionNode = ast_eval_ex(ctx, ternary->condition);
     if (!conditionNode)
       return NULL;
 
@@ -5739,12 +5706,14 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
 
     if (conditionConst.as.boolean)
     {
-      node_t *trueBranchNode = ast_eval_ex(ctx, vs, ternary->trueBranch);
+      node_t *trueBranchNode = ast_eval_ex(ctx, ternary->trueBranch);
+      assert(!trueBranchNode || (trueBranchNode->type == NT_CONSTANT && trueBranchNode->as.constant.type == CN_VALUE));
       return trueBranchNode;
     }
     else
     {
-      node_t *falseBranchNode = ast_eval_ex(ctx, vs, ternary->falseBranch);
+      node_t *falseBranchNode = ast_eval_ex(ctx, ternary->falseBranch);
+      assert(!falseBranchNode || (falseBranchNode->type == NT_CONSTANT && falseBranchNode->as.constant.type == CN_VALUE));
       return falseBranchNode;
     }
   }
@@ -5754,7 +5723,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
     ASSERT_NULL(rangeOp->start);
     ASSERT_NULL(rangeOp->end);
     e_constant_value_to_double_err_type error = CVDC_OK;
-    node_t *argStart = ast_eval_ex(ctx, vs, rangeOp->start);
+    node_t *argStart = ast_eval_ex(ctx, rangeOp->start);
     if (!argStart)
       return NULL;
     constant_value_t constValStart = node_constant_to_value(argStart);
@@ -5770,7 +5739,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
       handle_constant_value_to_floating_point_num_error_codes(argStart->pos, error);
       return NULL;
     }
-    node_t *argEnd = ast_eval_ex(ctx, vs, rangeOp->end);
+    node_t *argEnd = ast_eval_ex(ctx, rangeOp->end);
     if (!argEnd)
       return NULL;
     constant_value_t constValEnd = node_constant_to_value(argEnd);
@@ -5789,7 +5758,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
     constant_value_t constValStep = {0};
     if (rangeOp->step)
     {
-      node_t *argStep = ast_eval_ex(ctx, vs, rangeOp->step);
+      node_t *argStep = ast_eval_ex(ctx, rangeOp->step);
       if (!argStep)
         return NULL;
       constValStep = node_constant_to_value(argStep);
@@ -5825,10 +5794,10 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
   case NT_BINOP:
   {
     node_binop_t *binop = &expr->as.binop;
-    node_t *lhs = ast_eval_ex(ctx, vs, binop->lhs);
+    node_t *lhs = ast_eval_ex(ctx, binop->lhs);
     if (!lhs)
       return NULL;
-    node_t *rhs = ast_eval_ex(ctx, vs, binop->rhs);
+    node_t *rhs = ast_eval_ex(ctx, binop->rhs);
     if (!rhs)
       return NULL;
     return ast_eval_binop(&ctx->arenaEval, expr->pos, binop->type, lhs, rhs);
@@ -5840,14 +5809,14 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
     {
     case FN_BUILDIN_FUNC:
     {
-      return ast_eval_buildin_func(ctx, vs, expr->pos, funcNode->as.buildinFunc, &funcNode->args);
+      return ast_eval_buildin_func(ctx, expr->pos, funcNode->as.buildinFunc, &funcNode->args);
     }
     case FN_VARIABLE:
     {
       string_slice_t *funcName = &funcNode->as.variableName;
 
       // Try to get the variable by the name.
-      node_variable_t *funcVar = vs_find_variable_ex(vs, funcName, NULL, FVM_FUNC);
+      node_variable_t *funcVar = vs_find_variable_ex(&ctx->vs, funcName, NULL, FVM_FUNC);
       if (!funcVar)
       {
         E_ERROR_SS(expr->pos, "Function '" SS_FMT "' not found!", funcName);
@@ -5878,20 +5847,20 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
       for (size_t i = 0; i < funcArgs->count; ++i)
       {
         node_t *currArg = node_func_args_at(funcArgs, i);
-        node_t *evaluatedArg = ast_eval_ex(ctx, vs, currArg);
+        node_t *evaluatedArg = ast_eval_ex(ctx, currArg);
         if (!evaluatedArg)
           return NULL;
         node_func_args_append(&ctx->arenaEval, &evaluatedFuncArgs, evaluatedArg);
       }
 
-      vs_push_func_args(&ctx->arenaPersistent, vs, varFuncDef, &evaluatedFuncArgs);
+      vs_push_func_args(&ctx->arenaPersistent, &ctx->vs, varFuncDef, &evaluatedFuncArgs);
       vs_call_stack_push(&ctx->arenaPersistent, &ctx->callStack, funcName, CSI_FUNC_DEF_VAR);
 
       arena_mark_t mark = arena_snapshot(&ctx->arenaEval);
 
-      node_t *resultNode = ast_eval_ex(ctx, vs, varFuncDef->expression);
+      node_t *resultNode = ast_eval_ex(ctx, varFuncDef->expression);
       vs_call_stack_pop(&ctx->callStack);
-      vs_pop_func_args(vs, varFuncDef);
+      vs_pop_func_args(&ctx->vs, varFuncDef);
 
       return arena_rewind_and_preserve_constant(&ctx->arenaEval, mark, expr->pos, resultNode);
     }
@@ -5903,7 +5872,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
   case NT_PAREN:
   {
     node_paren_t *parenNode = &expr->as.paren;
-    node_t *child = ast_eval_ex(ctx, vs, parenNode->child);
+    node_t *child = ast_eval_ex(ctx, parenNode->child);
     if (!child)
       return NULL;
     constant_value_t valueConst = node_constant_to_value(child);
@@ -5915,13 +5884,12 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr
   }
 }
 
-ast_eval_res_t ast_eval(eval_context_t *ctx, node_variable_store_t *vs, node_t *expr)
+ast_eval_res_t ast_eval(eval_context_t *ctx, node_t *expr)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(expr);
 
-  node_t *evaluatedNode = ast_eval_ex(ctx, vs, expr);
+  node_t *evaluatedNode = ast_eval_ex(ctx, expr);
   assert(ctx->callStack.count == 0);
 
   if (!evaluatedNode)
@@ -5931,13 +5899,12 @@ ast_eval_res_t ast_eval(eval_context_t *ctx, node_variable_store_t *vs, node_t *
   return ast_eval_res_success(result);
 }
 
-void node_print_result(eval_context_t *ctx, node_variable_store_t *vs, node_t *root)
+void node_print_result(eval_context_t *ctx, node_t *root)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(root);
 
-  ast_eval_res_t result = ast_eval(ctx, vs, root);
+  ast_eval_res_t result = ast_eval(ctx, root);
 
   printf(">>> ");
 
@@ -6010,12 +5977,11 @@ void node_print_result(eval_context_t *ctx, node_variable_store_t *vs, node_t *r
   eval_context_reset_temp_arena(ctx);
 }
 
-void parser_eval(eval_context_t *ctx, parser_t *parser)
+void parser_eval(eval_context_t *ctx)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(parser);
 
-  if (!parser_contains_expressions(parser))
+  if (eval_context_expressions_empty(ctx))
   {
     printf("No expressions found to evaluate.\n");
     return;
@@ -6023,9 +5989,9 @@ void parser_eval(eval_context_t *ctx, parser_t *parser)
 
   printf("Results:\n");
 
-  for (size_t i = 0; i < parser->exprs.count; ++i)
+  for (size_t i = 0; i < ctx->exprs.count; ++i)
   {
-    node_t *root = node_exprs_at(&parser->exprs, i);
+    node_t *root = node_exprs_at(&ctx->exprs, i);
 
     printf("\033[30mEXPR-%zu\033[0m ", i + 1);
 
@@ -6036,28 +6002,29 @@ void parser_eval(eval_context_t *ctx, parser_t *parser)
       printf("-> " SV_FMT "\n", SV_ARG(&header->input));
     }
 
-    node_print_result(ctx, &parser->vs, root);
+    node_print_result(ctx, root);
   }
 }
 
-bool node_is_const(node_variable_store_t *vs, node_t *node, vs_call_stack_t *callStack)
+bool node_is_const(eval_context_t *ctx, node_t *node)
 {
+  ASSERT_NULL(ctx);
+  ASSERT_NULL(node);
   bool isArgTypeConst = node->type == NT_CONSTANT && node->as.constant.type != CN_VARIABLE;
   isArgTypeConst &= isArgTypeConst && node->as.constant.type == CN_VALUE && node->as.constant.as.value.type != CVT_LIST;
   bool isVariable = node->type == NT_CONSTANT && node->as.constant.type == CN_VARIABLE;
   if (isVariable)
   {
-    node_variable_t *variableArg = vs_find_variable_func_arg(vs, &node->as.constant.as.variableName, callStack);
+    node_variable_t *variableArg = vs_find_variable_func_arg(&ctx->vs, &node->as.constant.as.variableName, &ctx->callStack);
     isVariable &= variableArg != NULL;
   }
   isArgTypeConst |= isVariable;
   return isArgTypeConst;
 }
 
-void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node, bool indented, size_t depth)
+void print_node_ex(eval_context_t *ctx, node_t *node, bool indented, size_t depth)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(node);
 
   switch (node->type)
@@ -6065,6 +6032,8 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
   case NT_EXPR_HEADER:
   {
     node_expression_header_t *headerNode = &node->as.exprHeader;
+    node_t *child = headerNode->child;
+    ASSERT_NULL(child);
 
     _PRINT_DEPTH_SPACES(indented, depth);
     printf("%s(", nodeTypeNames[node->type]);
@@ -6075,7 +6044,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     printf(", %s", indented ? "\n" : " ");
     _PRINT_DEPTH_SPACES(indented, depth + 1);
     printf("root -> %s", indented ? "\n" : " ");
-    print_node_ex(ctx, vs, headerNode->child, indented, depth + 2);
+    print_node_ex(ctx, child, indented, depth + 2);
     if (indented)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, depth);
@@ -6086,6 +6055,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
   {
     node_unary_t *unaryNode = &node->as.unary;
     node_t *child = unaryNode->child;
+    ASSERT_NULL(child);
 
     if (unaryNode->type >= NU_COUNT)
       UNREACHABLE("Invalid node-unary-type!");
@@ -6093,10 +6063,10 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     _PRINT_DEPTH_SPACES(indented, depth);
     print_unary_type_name(unaryNode->type);
     printf("(");
-    bool isChildConst = node_is_const(vs, child, &ctx->callStack);
+    bool isChildConst = node_is_const(ctx, child);
     if (indented && !isChildConst)
       printf("\n");
-    print_node_ex(ctx, vs, child, indented, !isChildConst ? depth + 1 : 0);
+    print_node_ex(ctx, child, indented, !isChildConst ? depth + 1 : 0);
     if (indented && !isChildConst)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
@@ -6108,19 +6078,21 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     node_postfix_t *postfixNode = &node->as.postfix;
     node_t *child = postfixNode->child;
     ASSERT_NULL(child);
+
     if (postfixNode->type >= NP_COUNT)
       UNREACHABLE("Invalid node-postfix-type!");
+
     _PRINT_DEPTH_SPACES(indented, depth);
     print_postfix_type_name(postfixNode->type);
     printf("(");
-    bool isChildConst = node_is_const(vs, child, &ctx->callStack);
+    bool isChildConst = node_is_const(ctx, child);
     switch (postfixNode->type)
     {
     case NP_FACULTY:
     {
       if (indented && !isChildConst)
         printf("\n");
-      print_node_ex(ctx, vs, child, indented, !isChildConst ? depth + 1 : 0);
+      print_node_ex(ctx, child, indented, !isChildConst ? depth + 1 : 0);
       if (indented && !isChildConst)
         printf("\n");
     }
@@ -6132,9 +6104,9 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
       ASSERT_NULL(listIndex);
       if (indented)
         printf("\n");
-      print_node_ex(ctx, vs, child, indented, depth + 1);
+      print_node_ex(ctx, child, indented, depth + 1);
       printf(",%s", indented ? "\n" : " ");
-      print_node_ex(ctx, vs, listIndex, indented, depth + 1);
+      print_node_ex(ctx, listIndex, indented, depth + 1);
       if (indented)
         printf("\n");
     }
@@ -6159,11 +6131,11 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     printf("%s(", nodeTypeNames[node->type]);
     if (indented)
       printf("\n");
-    print_node_ex(ctx, vs, ternary->condition, indented, depth + 1);
+    print_node_ex(ctx, ternary->condition, indented, depth + 1);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(ctx, vs, ternary->trueBranch, indented, depth + 1);
+    print_node_ex(ctx, ternary->trueBranch, indented, depth + 1);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(ctx, vs, ternary->falseBranch, indented, depth + 1);
+    print_node_ex(ctx, ternary->falseBranch, indented, depth + 1);
     if (indented)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, depth);
@@ -6181,13 +6153,13 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     printf("%s(", nodeTypeNames[node->type]);
     if (indented)
       printf("\n");
-    print_node_ex(ctx, vs, rangeOp->start, indented, depth + 1);
+    print_node_ex(ctx, rangeOp->start, indented, depth + 1);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(ctx, vs, rangeOp->end, indented, depth + 1);
+    print_node_ex(ctx, rangeOp->end, indented, depth + 1);
     if (rangeOp->step)
     {
       printf(",%s", indented ? "\n" : " ");
-      print_node_ex(ctx, vs, rangeOp->step, indented, depth + 1);
+      print_node_ex(ctx, rangeOp->step, indented, depth + 1);
     }
     if (indented)
       printf("\n");
@@ -6228,7 +6200,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
         {
           node_t *itemExpression = list_const_val_at(listValue, i);
           ASSERT_NULL(itemExpression);
-          print_node_ex(ctx, vs, itemExpression, indented, depth + 1);
+          print_node_ex(ctx, itemExpression, indented, depth + 1);
           if (i + 1 < listValue->count)
             printf(",%s", indented ? "\n" : " ");
         }
@@ -6255,7 +6227,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     break;
     case CN_VARIABLE:
     {
-      node_variable_t *variable = vs_find_variable_func_arg(vs, &constantNode->as.variableName, &ctx->callStack);
+      node_variable_t *variable = vs_find_variable_func_arg(&ctx->vs, &constantNode->as.variableName, &ctx->callStack);
 
       if (variable)
       {
@@ -6263,7 +6235,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
       }
       else
       {
-        variable = vs_find_variable_ex(vs, &constantNode->as.variableName, NULL, FVM_CONST);
+        variable = vs_find_variable_ex(&ctx->vs, &constantNode->as.variableName, NULL, FVM_CONST);
 
         // Function argument.
         if (variable)
@@ -6282,7 +6254,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
           ASSERT_NULL(varExpression);
 
           vs_call_stack_push(&ctx->arenaPersistent, &ctx->callStack, &variable->as.varDef.name, CSI_GLOBAL_VAR);
-          print_node_ex(ctx, vs, varExpression, indented, depth + 1);
+          print_node_ex(ctx, varExpression, indented, depth + 1);
           vs_call_stack_pop(&ctx->callStack);
         }
       }
@@ -6315,9 +6287,9 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     printf("%s(", operatorTypeNames[binop->type]);
     if (indented)
       printf("\n");
-    print_node_ex(ctx, vs, binop->lhs, indented, depth + 1);
+    print_node_ex(ctx, binop->lhs, indented, depth + 1);
     printf(",%s", indented ? "\n" : " ");
-    print_node_ex(ctx, vs, binop->rhs, indented, depth + 1);
+    print_node_ex(ctx, binop->rhs, indented, depth + 1);
     if (indented)
       printf("\n");
     _PRINT_DEPTH_SPACES(indented, depth);
@@ -6348,7 +6320,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
 
       printf("\033[35m" SS_FMT "\033[0m", SS_ARG(funcName));
 
-      if (!vs_variable_name_exists_ex(vs, funcName, NULL, FVM_FUNC))
+      if (!vs_variable_name_exists_ex(&ctx->vs, funcName, NULL, FVM_FUNC))
       {
         printf("(...) -> \033[31m[Function Not Found]\033[0m");
         isError = true;
@@ -6387,7 +6359,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     {
       node_t *arg = node_func_args_at(args, 0);
       ASSERT_NULL(arg);
-      isArgTypeConst = node_is_const(vs, arg, &ctx->callStack);
+      isArgTypeConst = node_is_const(ctx, arg);
     }
     if (indented && !isArgTypeConst)
       printf("\n");
@@ -6395,7 +6367,7 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     {
       node_t *arg = node_func_args_at(args, i);
       ASSERT_NULL(arg);
-      print_node_ex(ctx, vs, arg, indented, !isArgTypeConst ? depth + 1 : 0);
+      print_node_ex(ctx, arg, indented, !isArgTypeConst ? depth + 1 : 0);
       if (i + 1 < args->count && !isArgTypeConst)
         printf(",%s", indented ? "\n" : " ");
     }
@@ -6413,16 +6385,18 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
     node_paren_t *parenNode = &node->as.paren;
     node_t *child = parenNode->child;
 
+    ASSERT_NULL(child);
+
     _PRINT_DEPTH_SPACES(indented, depth);
 
     printf("%s(", nodeTypeNames[node->type]);
 
-    bool isChildConst = node_is_const(vs, child, &ctx->callStack);
+    bool isChildConst = node_is_const(ctx, child);
 
     if (indented && !isChildConst)
       printf("\n");
 
-    print_node_ex(ctx, vs, child, indented, !isChildConst ? depth + 1 : 0);
+    print_node_ex(ctx, child, indented, !isChildConst ? depth + 1 : 0);
 
     if (indented && !isChildConst)
       printf("\n");
@@ -6439,67 +6413,53 @@ void print_node_ex(eval_context_t *ctx, node_variable_store_t *vs, node_t *node,
 }
 
 // For more complex expressions with possible variables.
-void print_node(eval_context_t *ctx, node_variable_store_t *vs, node_t *root, bool indented)
+void print_node(eval_context_t *ctx, node_t *root, bool indented)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(root);
 
   printf("Printing expression:\n");
-  print_node_ex(ctx, vs, root, indented, 0);
+  print_node_ex(ctx, root, indented, 0);
 
   assert(ctx->callStack.count == 0);
 
   printf("\n");
 }
 
-// For simple expressions without variables.
-void print_node_simple(eval_context_t *ctx, node_t *node, bool indented)
+void print_expressions(eval_context_t *ctx, bool indented, bool printNewLineBetween)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(node);
 
-  node_variable_store_t vs = {0};
-  print_node(ctx, &vs, node, indented);
-}
-
-void print_expressions(eval_context_t *ctx, node_variable_store_t *vs, node_expressions_list_t *exprs, bool indented, bool printNewLineBetween)
-{
-  ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
-  ASSERT_NULL(exprs);
-
-  if (node_exprs_empty(exprs))
+  if (eval_context_expressions_empty(ctx))
   {
     printf("No expressions found.\n");
     return;
   }
 
-  printf("Printing expressions (%zu):\n", exprs->count);
+  printf("Printing expressions (%zu):\n", ctx->exprs.count);
 
-  for (size_t i = 0; i < exprs->count; ++i)
+  for (size_t i = 0; i < ctx->exprs.count; ++i)
   {
-    node_t *expr = node_exprs_at(exprs, i);
+    node_t *expr = node_exprs_at(&ctx->exprs, i);
 
     printf("\033[30mEXPR-%zu\033[0m ->%s", i + 1, indented ? "\n" : " ");
-    print_node_ex(ctx, vs, expr, indented, 1);
+    print_node_ex(ctx, expr, indented, 1);
     printf("\n");
 
     assert(ctx->callStack.count == 0);
 
-    if (printNewLineBetween && i < exprs->count - 1)
+    if (printNewLineBetween && i < ctx->exprs.count - 1)
       printf("\n");
   }
 }
 
-void print_parser(eval_context_t *ctx, parser_t *parser, bool indented, bool showVariableValues, bool printNewLineBetween)
+void print_parser(eval_context_t *ctx, bool indented, bool showVariableValues, bool printNewLineBetween)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(parser);
 
-  print_variables(ctx, &parser->vs, showVariableValues, indented, printNewLineBetween);
+  print_variables(ctx, showVariableValues, indented, printNewLineBetween);
   printf("\n");
-  print_expressions(ctx, &parser->vs, &parser->exprs, indented, printNewLineBetween);
+  print_expressions(ctx, indented, printNewLineBetween);
 }
 
 bool handle_test_result(node_test_t *test, const char *name, ast_eval_res_t *evalResult)
@@ -6603,10 +6563,9 @@ bool handle_test_result(node_test_t *test, const char *name, ast_eval_res_t *eva
   return true;
 }
 
-bool execute_test(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *test, bool verbose, bool indented)
+bool execute_test(eval_context_t *ctx, node_test_t *test, bool verbose, bool indented)
 {
   ASSERT_NULL(ctx);
-  ASSERT_NULL(vs);
   ASSERT_NULL(test);
 
   printf("\n");
@@ -6614,7 +6573,7 @@ bool execute_test(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *t
   if (verbose)
   {
     printf("Internal tree:\n\n");
-    print_node(ctx, vs, test->expressionTree, indented);
+    print_node(ctx, test->expressionTree, indented);
     printf("\n");
   }
 
@@ -6638,7 +6597,7 @@ bool execute_test(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *t
   {
     printf("Generated tree:\n\n");
     if (!genIsError)
-      print_node(ctx, vs, generatedTree, indented);
+      print_node(ctx, generatedTree, indented);
     else
       fprintf(stderr, "\033[31mERROR: Parsing failed!\033[0m\n");
     printf("\n");
@@ -6649,13 +6608,13 @@ bool execute_test(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *t
   if (!test->shouldFail)
     printf("Expected        = " FLOAT_PRINT_FORMAT "\n", test->expectedResult);
 
-  ast_eval_res_t evalResultGivenTree = ast_eval(ctx, vs, test->expressionTree);
+  ast_eval_res_t evalResultGivenTree = ast_eval(ctx, test->expressionTree);
   bool res1 = handle_test_result(test, "Given-Tree     ", &evalResultGivenTree);
 
   bool res2 = false;
   if (!genIsError)
   {
-    ast_eval_res_t evalResultGeneratedTree = ast_eval(ctx, vs, generatedTree);
+    ast_eval_res_t evalResultGeneratedTree = ast_eval(ctx, generatedTree);
     res2 = handle_test_result(test, "Generated-Tree ", &evalResultGeneratedTree);
   }
   else
@@ -6664,7 +6623,7 @@ bool execute_test(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *t
   return res1 && res2;
 }
 
-bool execute_tests(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *tests, size_t totalTests, bool verbose)
+bool execute_tests(eval_context_t *ctx, node_test_t *tests, size_t totalTests, bool verbose)
 {
   printf("Executing all tests:\n\n");
 
@@ -6673,7 +6632,7 @@ bool execute_tests(eval_context_t *ctx, node_variable_store_t *vs, node_test_t *
   for (size_t i = 0; i < totalTests; ++i)
   {
     printf("\033[30mTest %zu:\033[0m\n", i + 1);
-    if (!execute_test(ctx, vs, &tests[i], verbose, true))
+    if (!execute_test(ctx, &tests[i], verbose, true))
       ++failedTests;
     printf("\n");
   }

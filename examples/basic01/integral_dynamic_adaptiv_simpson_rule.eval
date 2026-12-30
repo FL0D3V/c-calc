@@ -10,7 +10,7 @@
 #f(x) = 2 ^ x + x ^ 2                   # [1, 5]: Result: 84.61418456; [1, 10]: Result: 1807.434331788568290
 #f(x) = 1 / x ^ 2                       # [1  5]: Result: 0.8
 #f(x) = x^3 + 2 * x^2 - 5               # [1, 5]: Result: 218.66667; [1, 20]: Result: 45237.416666666666675
-#f(x) = max(0, sin(2 * PI * 50 * x))    # [0, 10]: Result: 3.183098663673706
+f(x) = max(0, sin(2 * PI * 50 * x))    # [0, 10]: Result: 3.183098663673706
 #f(x) = max(0, sin(0.5 * PI * x))       # [0, 10]: Result: 3.819718634188742
 #f(x) = sin(1 / x)                      # [0.000...1, 1]: Result: 0.503624919738079
 #f(x) = exp(-x^2)                       # [-1000, 1000]: Result: 1.772453850905516
@@ -33,10 +33,9 @@ integral(a, b) = split_tree(a, b, 0.0001, max(11, ceil(abs(b - a) * 11)), 8)
 
 
 # For testing multiple values.
-f(x) = max(0, sin(2 * PI * 50 * x))
 = integral(0, 1)
 = integral(0, 10)
 = integral(0, 100)
 = integral(0, 1000)
-#= integral(0, 2000)
-#= integral(0, 3000)
+= integral(0, 2000)
+= integral(0, 3000)

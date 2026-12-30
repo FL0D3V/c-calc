@@ -186,11 +186,10 @@ void print_detail_info(const char *arg)
     fprintf(stderr, "ERROR: Unknown value '%s'! Only buildin functions or constants are supported.\n", arg);
 }
 
-void load_linker_file(eval_context_t *ctx, string_slice_t *input, node_variable_store_t *vs, bool verbose)
+void load_linker_file(eval_context_t *ctx, string_slice_t *input, bool verbose)
 {
   ASSERT_NULL(ctx);
   ASSERT_NULL(input);
-  ASSERT_NULL(vs);
 
   tokenizer_t tokenizer = tokenizer_execute_ss(&ctx->arenaPersistent, input);
   if (!tokenizer_is_valid(&tokenizer))
@@ -212,20 +211,19 @@ void load_linker_file(eval_context_t *ctx, string_slice_t *input, node_variable_
     printf("\n");
   }
 
-  parser_execute_ex(&ctx->arenaPersistent, &lexer, vs, true);
+  parser_execute(ctx, &lexer, true);
 
   if (verbose)
   {
-    print_variables(ctx, vs, true, true, false);
+    print_variables(ctx, true, true, false);
     printf("\n");
   }
 }
 
-bool execute_math_expression(eval_context_t *ctx, string_slice_t *input, node_variable_store_t *vs, bool verbose, bool usePrefixEqualsSign)
+bool execute_math_expression(eval_context_t *ctx, string_slice_t *input, bool verbose, bool usePrefixEqualsSign)
 {
   ASSERT_NULL(ctx);
   ASSERT_NULL(input);
-  ASSERT_NULL(vs);
 
   tokenizer_t tokenizer = tokenizer_execute_ss(&ctx->arenaPersistent, input);
   if (!tokenizer_is_valid(&tokenizer))
@@ -247,15 +245,15 @@ bool execute_math_expression(eval_context_t *ctx, string_slice_t *input, node_va
     printf("\n");
   }
 
-  parser_t parser = parser_execute_ex(&ctx->arenaPersistent, &lexer, vs, usePrefixEqualsSign);
+  parser_execute(ctx, &lexer, usePrefixEqualsSign);
 
   if (verbose)
   {
-    print_parser(ctx, &parser, true, true, false);
+    print_parser(ctx, true, true, false);
     printf("\n");
   }
 
-  parser_eval(ctx, &parser);
+  parser_eval(ctx);
 
   return true;
 }
@@ -348,7 +346,6 @@ bool math_run(const command_t *self, const char *programName, int argc, char **a
   }
 
   eval_context_t ctx = {0};
-  node_variable_store_t vs = {0};
   string_slice_t inputString = {0};
 
   char *input = *mathExpression;
@@ -403,7 +400,7 @@ bool math_run(const command_t *self, const char *programName, int argc, char **a
       return_defer();
 
     change_global_program_mode(GPM_LINKER_FILE);
-    load_linker_file(&ctx, &linkerInput, &vs, verbose);
+    load_linker_file(&ctx, &linkerInput, verbose);
 
     printf("LINKER(%s): File loaded!\n", *linkerFileName);
   }
@@ -425,7 +422,7 @@ bool math_run(const command_t *self, const char *programName, int argc, char **a
   }
 
   // Finally execute the math expression.
-  evalResult = execute_math_expression(&ctx, &inputString, &vs, verbose, *exprFileName ? true : false);
+  evalResult = execute_math_expression(&ctx, &inputString, verbose, *exprFileName ? true : false);
 
 defer:
   change_global_program_mode(GPM_SINGLE_CLI_EXPRESSION_ARG);
@@ -558,7 +555,6 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
   printf("\n\n");
 
   eval_context_t ctx = {0};
-  node_variable_store_t vs = {0};
 
   if (*linkerFileName)
   {
@@ -568,7 +564,7 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
       return_defer();
 
     change_global_program_mode(GPM_LINKER_FILE);
-    load_linker_file(&ctx, &linkerInput, &vs, false);
+    load_linker_file(&ctx, &linkerInput, false);
 
     printf("LINKER(%s): File loaded!\n", *linkerFileName);
     printf("\n");
@@ -603,12 +599,12 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
     }
     case CLI_SHOW:
     {
-      print_variables(&ctx, &vs, false, true, false);
+      print_variables(&ctx, false, true, false);
       continue;
     }
     case CLI_SHOWEX:
     {
-      print_variables(&ctx, &vs, true, true, false);
+      print_variables(&ctx, true, true, false);
       continue;
     }
     case CLI_EXIT:
@@ -640,18 +636,19 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
     if (!lex_is_valid(&lexer))
       continue;
 
-    size_t oldVarCount = vs.count;
+    size_t oldVarCount = ctx.vs.count;
+    size_t oldExprsCount = ctx.exprs.count;
 
-    parser_t parser = parser_execute_ex(&ctx.arenaPersistent, &lexer, &vs, false);
+    parser_execute(&ctx, &lexer, false);
 
-    if (parser_contains_variables(&parser) && vs.count != oldVarCount)
+    if (!eval_context_variables_empty(&ctx) && ctx.vs.count != oldVarCount)
     {
       printf("New variable stored.\n");
       continue;
     }
 
-    if (parser_contains_expressions(&parser))
-      node_print_result(&ctx, &vs, *parser.exprs.items);
+    if (!eval_context_expressions_empty(&ctx) && ctx.exprs.count != oldExprsCount)
+      node_print_result(&ctx, node_exprs_at(&ctx.exprs, ctx.exprs.count - 1));
   }
 
 defer:
@@ -890,7 +887,6 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
   flag_c_free(c);
 
   eval_context_t ctx = {0};
-  node_variable_store_t vs = {0};
 
   node_func_args_t test2ArgsList1 = {0};
   node_t *test2ArgsList1Item1 = node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 10}, node_constant_integer(10));
@@ -1115,7 +1111,7 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
       },
   };
 
-  bool testsResult = execute_tests(&ctx, &vs, tests, ARRAY_LEN(tests), verbose);
+  bool testsResult = execute_tests(&ctx, tests, ARRAY_LEN(tests), verbose);
 
   eval_context_free(&ctx);
 
@@ -1212,15 +1208,15 @@ bool system_test_run(const command_t *self, const char *programName, int argc, c
     printf("\n");
   }
 
-  parser_t parser = parser_execute(&ctx.arenaPersistent, &lexer, true);
+  parser_execute(&ctx, &lexer, true);
 
   if (verbose)
   {
-    print_parser(&ctx, &parser, true, true, false);
+    print_parser(&ctx, true, true, false);
     printf("\n");
   }
 
-  parser_eval(&ctx, &parser);
+  parser_eval(&ctx);
 
   // Cleanup
   eval_context_free(&ctx);
