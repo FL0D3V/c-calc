@@ -1292,6 +1292,13 @@ bool vs_variable_name_exists(node_variable_store_t *vs, string_slice_t *name, st
 
 bool vs_check_variable_name_used_internal_errors(string_slice_t *varName, line_pos_t linePos)
 {
+  // TODO: Rethink! Probably not needed because keyword token isn't of type symbol.
+  // if (ss_is_keyword(varName))
+  // {
+  //   S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin keyword!", varName);
+  //   return true;
+  // }
+
   if (ss_is_math_constant(varName))
   {
     S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin math-constant!", varName);
@@ -1529,7 +1536,7 @@ void print_parser(eval_context_t *ctx, bool indented, bool showVariableValues, b
 
 // Expression evaluation
 constant_value_t node_constant_to_value(node_t *node);
-node_t *ast_eval_binop(arena_t *arena, line_pos_t pos, e_operator_type op, node_t *lhs, node_t *rhs);
+node_t *ast_eval_binop(eval_context_t *ctx, line_pos_t pos, e_operator_type op, node_t *lhsRaw, node_t *rhsRaw);
 node_t *ast_eval_buildin_func(eval_context_t *ctx, line_pos_t pos, e_function_type ft, node_func_args_t *args);
 node_t *ast_eval_ex(eval_context_t *ctx, node_t *expr);
 ast_eval_res_t ast_eval(eval_context_t *ctx, node_t *expr);
@@ -1881,17 +1888,20 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer)
   bool found = false;
   node_const_t constant = {0};
 
-  if (lex_current_is(lexer, TT_NUMBER))
+  if (lex_current_is(lexer, TT_VALUE))
   {
-    switch (constantStartToken->as.number.type)
+    switch (constantStartToken->as.value.type)
     {
-    case NVT_INTEGER:
-      constant = node_constant_integer(constantStartToken->as.number.as.integerNumber);
+    case VT_BOOLEAN:
+      constant = node_constant_boolean(constantStartToken->as.value.as.booleanValue);
       break;
-    case NVT_FLOAT:
-      constant = node_constant_float(constantStartToken->as.number.as.floatNumber);
+    case VT_INTEGER:
+      constant = node_constant_integer(constantStartToken->as.value.as.integerNumber);
       break;
-    case NVT_COUNT:
+    case VT_FLOAT:
+      constant = node_constant_float(constantStartToken->as.value.as.floatNumber);
+      break;
+    case VT_COUNT:
     default:
       UNREACHABLE("Invalid number-value-type!");
     }
@@ -4212,14 +4222,11 @@ node_t *ast_eval_unary(arena_t *arena, line_pos_t pos, node_t *child, e_node_una
   }
 }
 
-node_t *ast_eval_binop(arena_t *arena, line_pos_t pos, e_operator_type op, node_t *lhs, node_t *rhs)
+node_t *ast_eval_binop(eval_context_t *ctx, line_pos_t pos, e_operator_type op, node_t *lhsRaw, node_t *rhsRaw)
 {
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lhs);
-  ASSERT_NULL(rhs);
-
-  constant_value_t leftConst = node_constant_to_value(lhs);
-  constant_value_t rightConst = node_constant_to_value(rhs);
+  ASSERT_NULL(ctx);
+  ASSERT_NULL(lhsRaw);
+  ASSERT_NULL(rhsRaw);
 
   e_constant_operator_op_err_type error = COE_OK;
 
@@ -4227,193 +4234,403 @@ node_t *ast_eval_binop(arena_t *arena, line_pos_t pos, e_operator_type op, node_
   {
   case OP_ADD:
   {
-    constant_value_t result = constant_value_add(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_add(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_SUB:
   {
-    constant_value_t result = constant_value_sub(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_sub(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_MUL:
   {
-    constant_value_t result = constant_value_mul(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_mul(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_DIV:
   {
-    constant_value_t result = constant_value_div(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_div(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_MOD:
   {
-    constant_value_t result = constant_value_mod(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_mod(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_POW:
   {
-    constant_value_t result = constant_value_pow(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_pow(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_SMALLER_THAN:
   {
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
     constant_value_t result = constant_value_smaller_than(leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_BIGGER_THAN:
   {
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
     constant_value_t result = constant_value_bigger_than(leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_EQUALS_EQUALS:
   {
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
     constant_value_t result = constant_value_equals_equals(leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_NOT_EQUALS:
   {
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
     constant_value_t result = constant_value_not_equals(leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_SMALLER_THAN_OR_EQUALS:
   {
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
     constant_value_t result = constant_value_smaller_than_or_equals(leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_BIGGER_THAN_OR_EQUALS:
   {
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
     constant_value_t result = constant_value_bigger_than_or_equals(leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_AND_AND:
   {
-    constant_value_t result = constant_value_and_and(leftConst, rightConst, &error);
-    if (is_constant_operator_op_err_code_error(error))
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    constant_value_t leftConst = node_constant_to_value(lhs);
+
+    if (leftConst.type != CVT_BOOLEAN)
     {
-      handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
+      handle_constant_operator_op_error_codes(lhs->pos, lhs->pos, COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+
+    // Short circuit if left is false.
+    if (!leftConst.as.boolean)
+      return node_constant(&ctx->arenaEval, pos, node_constant_boolean(false));
+
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    if (rightConst.type != CVT_BOOLEAN)
+    {
+      handle_constant_operator_op_error_codes(rhs->pos, rhs->pos, COE_INVALID_TYPE);
+      return NULL;
+    }
+
+    return node_constant(&ctx->arenaEval, pos, node_constant_boolean(rightConst.as.boolean));
   }
   case OP_OR_OR:
   {
-    constant_value_t result = constant_value_or_or(leftConst, rightConst, &error);
-    if (is_constant_operator_op_err_code_error(error))
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    constant_value_t leftConst = node_constant_to_value(lhs);
+
+    if (leftConst.type != CVT_BOOLEAN)
     {
-      handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
+      handle_constant_operator_op_error_codes(lhs->pos, lhs->pos, COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+
+    // Short circuit if left is already true.
+    if (leftConst.as.boolean)
+      return node_constant(&ctx->arenaEval, pos, node_constant_boolean(true));
+
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    if (rightConst.type != CVT_BOOLEAN)
+    {
+      handle_constant_operator_op_error_codes(rhs->pos, rhs->pos, COE_INVALID_TYPE);
+      return NULL;
+    }
+
+    return node_constant(&ctx->arenaEval, pos, node_constant_boolean(rightConst.as.boolean));
   }
   case OP_BIT_AND:
   {
-    constant_value_t result = constant_value_bit_and(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_bit_and(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_BIT_OR:
   {
-    constant_value_t result = constant_value_bit_or(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_bit_or(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_BIT_XOR:
   {
-    constant_value_t result = constant_value_bit_xor(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_bit_xor(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_BIT_LEFT_SHIFT:
   {
-    constant_value_t result = constant_value_bit_left_shift(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_bit_left_shift(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_BIT_RIGHT_SHIFT:
   {
-    constant_value_t result = constant_value_bit_right_shift(arena, pos, leftConst, rightConst, &error);
+    node_t *lhs = ast_eval_ex(ctx, lhsRaw);
+    if (!lhs)
+      return NULL;
+    node_t *rhs = ast_eval_ex(ctx, rhsRaw);
+    if (!rhs)
+      return NULL;
+
+    constant_value_t leftConst = node_constant_to_value(lhs);
+    constant_value_t rightConst = node_constant_to_value(rhs);
+
+    constant_value_t result = constant_value_bit_right_shift(&ctx->arenaEval, pos, leftConst, rightConst, &error);
     if (is_constant_operator_op_err_code_error(error))
     {
       handle_constant_operator_op_error_codes(lhs->pos, rhs->pos, error);
       return NULL;
     }
-    return node_constant(arena, pos, base_node_constant(result));
+    return node_constant(&ctx->arenaEval, pos, base_node_constant(result));
   }
   case OP_RANGE:   // Will be evaluated at a different place.
   case OP_TERNARY: // Will be evaluated at a different place.
@@ -5865,13 +6082,7 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_t *expr)
   case NT_BINOP:
   {
     node_binop_t *binop = &expr->as.binop;
-    node_t *lhs = ast_eval_ex(ctx, binop->lhs);
-    if (!lhs)
-      return NULL;
-    node_t *rhs = ast_eval_ex(ctx, binop->rhs);
-    if (!rhs)
-      return NULL;
-    return ast_eval_binop(&ctx->arenaEval, expr->pos, binop->type, lhs, rhs);
+    return ast_eval_binop(ctx, expr->pos, binop->type, binop->lhs, binop->rhs);
   }
   case NT_FUNCTION:
   {

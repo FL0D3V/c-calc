@@ -1,0 +1,25 @@
+is_prime_step(n, d) = d * d > n ? true : n % d == 0 ? false : is_prime_step(n, d + 2)
+is_prime(n) = n < 2 ? false : n == 2 ? true : n % 2 == 0 ? false : is_prime_step(n, 3)
+
+= is_prime(97)
+= is_prime(1000003)
+= is_prime(100)
+
+
+
+contains_tree(list, target, lo, hi) = lo == hi ? list[lo] == target : contains_tree(list, target, lo, floor((lo + hi) / 2)) || contains_tree(list, target, floor((lo + hi) / 2) + 1, hi)
+contains(list, target) = contains_tree(list, target, 0, lenl(list) - 1)
+
+data = 1..500
+= contains(data, 0)
+= contains(data, 387)
+= contains(data, 500)
+= contains(data, 999)
+
+
+
+sorted_step(list, i) = i >= lenl(list) - 1 ? true : list[i] < list[i + 1] ? sorted_step(list, i + 1) : false
+is_sorted(list) = sorted_step(list, 0)
+
+= is_sorted([1, 3, 7, 12, 20])
+= is_sorted([1, 5, 4, 10])

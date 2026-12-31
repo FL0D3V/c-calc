@@ -1,11 +1,3 @@
-true = 0 == 0
-false = 0 != 0
-
-= true
-= false
-
-
-
 test_list = linespacel(0, 10, 500)
 
 = suml(test_list)
@@ -22,8 +14,8 @@ test_list_mult = test_list * test_list
 
 
 
-reduce_base(last, list, i) = i >= lenl(list) ? last : reduce_base(last + list[i], list, i + 1)
-reduce(list) = reduce_base(list[0], list, 1)
+reduce_split_tree(list, lo, hi) = lo == hi ? list[lo] : reduce_split_tree(list, lo, floor((lo + hi) / 2)) + reduce_split_tree(list, floor((lo + hi) / 2) + 1, hi)
+reduce(list) = reduce_split_tree(list, 0, lenl(list) - 1)
 
 = reduce(test_list)
 
@@ -31,16 +23,27 @@ reduce(list) = reduce_base(list[0], list, 1)
 
 list_compare_equals(l1, l2) = lenl(l1) != lenl(l2) ? false : reduce(l1) == reduce(l2)
 
+l1 = [1,2,3,4]
+l2 = [1,3,3,4]
+l3 = [1,3,3,4,6]
+
 = list_compare_equals(test_list_mult, test_list * test_list)
-= list_compare_equals([1,2,3,4], [1,2,3,4])
-= list_compare_equals([1,2,3,4], [1,3,3,4])
-= list_compare_equals([1,2,3,4], [1,2,3,4,6])
+= list_compare_equals(l1, l1)
+= list_compare_equals(l1, l2)
+= list_compare_equals(l1, l3)
 
 
 
-cmp_base(last, l1, l2, i) = last != true || i >= lenl(l1) ? last : cmp_base(last && l1[i] == l2[i], l1, l2, i + 1)
-cmp(l1, l2) = lenl(l1) != lenl(l2) ? false : cmp_base(true, l1, l2, 0)
+cmp_split_tree(l1, l2, lo, hi) = lo == hi ? l1[lo] == l2[lo] : cmp_split_tree(l1, l2, lo, floor((lo + hi) / 2)) == false ? false : cmp_split_tree(l1, l2, floor((lo + hi) / 2) + 1, hi)
+cmp_len(l1, l2, n1, n2) = n1 != n2 ? false : cmp_split_tree(l1, l2, 0, n1 - 1)
+cmp(l1, l2) = cmp_len(l1, l2, lenl(l1), lenl(l2))
 
+#cmp_base(last, l1, l2, i, n) = last == false || i >= n ? last : cmp_base(l1[i] == l2[i], l1, l2, i + 1, n)
+#cmp_split_tree(l1, l2, n) = cmp_base(true, l1, l2, 0, floor(n / 2)) == false ? false : cmp_base(true, l1, l2, floor(n / 2) + 1, n)
+#cmp_check(l1, l2, n1, n2) = n1 != n2 ? false : cmp_split_tree(l1, l2, n1)
+#cmp(l1, l2) = cmp_check(l1, l2, lenl(l1), lenl(l2))
+
+= cmp(test_list_mult, test_list)
 = cmp(test_list_mult, test_list * test_list)
 = cmp([1,2,3,4], [1,2,3,4])
 = cmp([1,2,3,4], [1,3,3,4])

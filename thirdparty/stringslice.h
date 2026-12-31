@@ -353,6 +353,17 @@ size_t ss_peek_back_to_first_non_space_char(string_slice_t *slice)
   return endPos;
 }
 
+bool ss_compare_cstr(string_slice_t *ss, const char *cstr)
+{
+  if (!ss || !cstr)
+    return false;
+  if (ss->len != strlen(cstr))
+    return false;
+  if (strncmp(ss->src, cstr, ss->len) == 0)
+    return true;
+  return false;
+}
+
 bool ss_compare(string_slice_t *val1, string_slice_t *val2)
 {
   if (!val1 || !val2)

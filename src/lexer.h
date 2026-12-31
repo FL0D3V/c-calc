@@ -841,25 +841,98 @@ bool ss_is_common_literal(string_slice_t *ss)
   return ss_to_common_literal_type(ss) != CLT_INVALID;
 }
 
-// All literal tokens. Mostly single character tokens, some 2 characters long.
-bool ss_is_literal(string_slice_t *ss)
+// TODO: Rethink!
+typedef enum
 {
-  return ss_is_operator(ss) || ss_is_paren(ss) || ss_is_common_literal(ss);
+  KW_TRUE,
+  KW_FALSE,
+
+  KW_COUNT,
+  KW_INVALID
+} e_keyword_type;
+
+static_assert(KW_COUNT == 2, "Amount of keyword-types has changed!");
+
+const char *keywordTypeIdentifiers[KW_COUNT] = {
+    [KW_TRUE] = "true",
+    [KW_FALSE] = "false",
+};
+
+const char *keywordTypeNames[KW_COUNT] = {
+    [KW_TRUE] = "Bool-True",
+    [KW_FALSE] = "Bool-False",
+};
+
+e_keyword_type cstr_to_keyword_type_ex(const char *cstr, size_t len)
+{
+  if (!cstr || len == 0)
+    return KW_INVALID;
+
+  for (size_t i = 0; i < KW_COUNT; ++i)
+    if (strlen(keywordTypeIdentifiers[i]) == len &&
+        strncmp(cstr, keywordTypeIdentifiers[i], len) == 0)
+      return (e_keyword_type)i;
+
+  return KW_INVALID;
+}
+
+e_keyword_type cstr_to_keyword_type(const char *cstr)
+{
+  if (!cstr)
+    return KW_INVALID;
+
+  for (size_t i = 0; i < KW_COUNT; ++i)
+    if (strlen(cstr) == strlen(keywordTypeIdentifiers[i]) &&
+        strcmp(cstr, keywordTypeIdentifiers[i]) == 0)
+      return (e_keyword_type)i;
+
+  return KW_INVALID;
+}
+
+e_keyword_type ss_to_keyword_type(string_slice_t *name)
+{
+  if (!name || name->len == 0)
+    return KW_INVALID;
+
+  for (size_t i = 0; i < KW_COUNT; ++i)
+    if (name->len == strlen(keywordTypeIdentifiers[i]) &&
+        strncmp(name->src, keywordTypeIdentifiers[i], name->len) == 0)
+      return (e_keyword_type)i;
+
+  return KW_INVALID;
+}
+
+bool cstr_is_keyword_type_ex(const char *cstr, size_t len)
+{
+  return cstr_to_keyword_type_ex(cstr, len) != KW_INVALID;
+}
+
+bool cstr_is_keyword_type(const char *cstr)
+{
+  return cstr_to_keyword_type(cstr) != KW_INVALID;
+}
+
+bool ss_is_keyword(string_slice_t *ss)
+{
+  return ss_to_keyword_type(ss) != KW_INVALID;
 }
 
 typedef enum
 {
   // Only numbers like '109', '53.23531'
-  TT_NUMBER,
+  TT_VALUE,
   // All single value operators like '!', '~'
   TT_SINGLE_VALUE_OPERATOR,
-  // All operators like '+', '-', ...
+  // All operators like '!', '~', ...
   TT_OPERATOR,
   // All paren types
   TT_PAREN,
   // Here are all not connected literals like ',' or '='
   TT_LITERAL,
-  // All for example variable names.
+  // TODO: Rethink!
+  // All keywords like  'true', 'false', ...
+  // TT_KEYWORD,
+  // Variable-, function- and constant-names, ...
   TT_SYMBOL,
   // End of current line
   TT_EOL,
@@ -869,14 +942,15 @@ typedef enum
   TT_COUNT
 } e_token_type;
 
-static_assert(TT_COUNT == 8, "Amount of token-types have changed");
+static_assert(TT_COUNT == 8, "Amount of token-types has changed");
 
 const char *tokenTypeNames[TT_COUNT] = {
-    [TT_NUMBER] = "Number",
+    [TT_VALUE] = "Value",
     [TT_SINGLE_VALUE_OPERATOR] = "Single-Value-Operator",
     [TT_OPERATOR] = "Operator",
     [TT_PAREN] = "Parenthesis",
     [TT_LITERAL] = "Literal",
+    // [TT_KEYWORD] = "Keyword",
     [TT_SYMBOL] = "Symbol",
     [TT_EOL] = "EndOfLine",
     [TT_EOF] = "EndOfFile",
@@ -884,17 +958,19 @@ const char *tokenTypeNames[TT_COUNT] = {
 
 typedef enum
 {
-  NVT_INTEGER,
-  NVT_FLOAT,
+  VT_INTEGER,
+  VT_FLOAT,
+  VT_BOOLEAN,
 
-  NVT_COUNT
-} e_number_value_type;
+  VT_COUNT
+} e_value_type;
 
-static_assert(NVT_COUNT == 2, "Amount of number-values-types have changed!");
+static_assert(VT_COUNT == 3, "Amount of number-values-types has changed!");
 
-const char *numberValueTypeNames[NVT_COUNT] = {
-    [NVT_INTEGER] = "INTEGER",
-    [NVT_FLOAT] = "FLOAT",
+const char *valueTypeNames[VT_COUNT] = {
+    [VT_INTEGER] = "INTEGER",
+    [VT_FLOAT] = "FLOAT",
+    [VT_BOOLEAN] = "BOOLEAN",
 };
 
 // TODO: Maybe change to big number!
@@ -902,17 +978,18 @@ typedef union
 {
   int64_t integerNumber;
   double64_t floatNumber;
-} u_number_value_as;
+  bool booleanValue;
+} u_value_as;
 
 typedef struct
 {
-  e_number_value_type type;
-  u_number_value_as as;
-} number_value_t;
+  e_value_type type;
+  u_value_as as;
+} value_t;
 
 typedef union
 {
-  number_value_t number;
+  value_t value;
   e_single_value_operator_type svop;
   e_operator_type op;
   e_paren_type paren;
@@ -961,21 +1038,30 @@ token_t base_token(e_token_type type, line_pos_t pos, input_token_t *currTok)
   };
 }
 
-token_t token_number_integer_num(int64_t value, input_token_t *currTok)
+token_t token_value_boolean_val(bool value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
-  token.as.number.type = NVT_INTEGER;
-  token.as.number.as.integerNumber = value;
+  token_t token = base_token(TT_VALUE, currTok->pos, currTok);
+  token.as.value.type = VT_BOOLEAN;
+  token.as.value.as.booleanValue = value;
   return token;
 }
 
-token_t token_number_floating_point_num(double64_t value, input_token_t *currTok)
+token_t token_value_integer_num(int64_t value, input_token_t *currTok)
 {
   ASSERT_NULL(currTok);
-  token_t token = base_token(TT_NUMBER, currTok->pos, currTok);
-  token.as.number.type = NVT_FLOAT;
-  token.as.number.as.floatNumber = value;
+  token_t token = base_token(TT_VALUE, currTok->pos, currTok);
+  token.as.value.type = VT_INTEGER;
+  token.as.value.as.integerNumber = value;
+  return token;
+}
+
+token_t token_value_floating_point_num(double64_t value, input_token_t *currTok)
+{
+  ASSERT_NULL(currTok);
+  token_t token = base_token(TT_VALUE, currTok->pos, currTok);
+  token.as.value.type = VT_FLOAT;
+  token.as.value.as.floatNumber = value;
   return token;
 }
 
@@ -1537,8 +1623,27 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
     break;
     case IT_ID:
     {
+      // Check keywords here.
+      if (ss_is_keyword(&currentToken->value))
+      {
+        switch (ss_to_keyword_type(&currentToken->value))
+        {
+        case KW_TRUE:
+          lexer_append(arena, &lexer, token_value_boolean_val(true, currentToken));
+          break;
+        case KW_FALSE:
+          lexer_append(arena, &lexer, token_value_boolean_val(false, currentToken));
+          break;
+        case KW_COUNT:
+        case KW_INVALID:
+        default:
+          UNREACHABLE("Invalid keyword-type!");
+        }
+        break;
+      }
+
       // TODO: Rethink! Allows for: "2x" -> "2*x"
-      // if (lexer.count > 0 && lex_at(&lexer, lexer.count - 1)->type == TT_NUMBER)
+      // if (lexer.count > 0 && lex_at(&lexer, lexer.count - 1)->type == TT_VALUE)
       //   lexer_append(arena, &lexer, token_operator(OP_MUL, NULL));
 
       // Just a symbol like variable-names, math-constants, function-names, ...
@@ -1554,8 +1659,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         double64_t number = 0.0;
         if (!cstr_to_floating_point_num(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
           UNREACHABLE("Error while converting a string to a decimal number!");
-
-        lexer_append(arena, &lexer, token_number_floating_point_num(number, currentToken));
+        lexer_append(arena, &lexer, token_value_floating_point_num(number, currentToken));
       }
       break;
       case NPT_DEC_INT:
@@ -1566,7 +1670,7 @@ lexer_t lexer_execute(arena_t *arena, tokenizer_t *tokenizer)
         if (!cstr_to_integer_num(ss_get_current_ptr(&currentToken->value), currentToken->value.len - ss_current_cursor(&currentToken->value), &number))
           UNREACHABLE("Error while converting a string to a non decimal number!");
 
-        lexer_append(arena, &lexer, token_number_integer_num(number, currentToken));
+        lexer_append(arena, &lexer, token_value_integer_num(number, currentToken));
       }
       break;
       case NPT_NONE:
@@ -1619,17 +1723,20 @@ void lexer_print(lexer_t *lexer)
     printf("%s", tokenTypeNames[token->type]);
     switch (token->type)
     {
-    case TT_NUMBER:
+    case TT_VALUE:
     {
-      switch (token->as.number.type)
+      switch (token->as.value.type)
       {
-      case NVT_INTEGER:
-        printf("(" INTEGER_PRINT_FORMAT ", %s)", token->as.number.as.integerNumber, numberValueTypeNames[token->as.number.type]);
+      case VT_BOOLEAN:
+        printf("(%s, %s)", bool_cstr(token->as.value.as.booleanValue), valueTypeNames[token->as.value.type]);
         break;
-      case NVT_FLOAT:
-        printf("(" FLOAT_PRINT_FORMAT ", %s)", token->as.number.as.floatNumber, numberValueTypeNames[token->as.number.type]);
+      case VT_INTEGER:
+        printf("(" INTEGER_PRINT_FORMAT ", %s)", token->as.value.as.integerNumber, valueTypeNames[token->as.value.type]);
         break;
-      case NVT_COUNT:
+      case VT_FLOAT:
+        printf("(" FLOAT_PRINT_FORMAT ", %s)", token->as.value.as.floatNumber, valueTypeNames[token->as.value.type]);
+        break;
+      case VT_COUNT:
       default:
         UNREACHABLE("Invalid number-value-type!");
       }
