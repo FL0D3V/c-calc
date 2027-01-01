@@ -74,90 +74,9 @@ const char *nodeTypeNames[NT_COUNT] = {
 
 typedef struct
 {
-  e_operator_type type;
-  node_t *lhs;
-  node_t *rhs;
-} node_binop_t;
-
-typedef struct
-{
-  node_t **items;
-  size_t capacity;
-  size_t count;
-} node_func_args_t;
-
-void node_func_args_append(arena_t *arena, node_func_args_t *args, node_t *arg)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(args);
-  ASSERT_NULL(arg);
-  arena_da_append(arena, args, arg);
-}
-
-bool node_func_args_emtpy(node_func_args_t *args)
-{
-  ASSERT_NULL(args);
-  return args->count == 0;
-}
-
-node_t *node_func_args_at(node_func_args_t *args, size_t index)
-{
-  ASSERT_NULL(args);
-  assert(index < args->count);
-  return args->items[index];
-}
-
-typedef union
-{
-  e_function_type buildinFunc;
-  string_slice_t variableName;
-  // TODO: Maybe add a third type for lambda functions.
-} u_func_node_as;
-
-typedef enum
-{
-  FN_BUILDIN_FUNC,
-  FN_VARIABLE,
-
-  FN_COUNT
-} e_func_node_type;
-
-static_assert(FN_COUNT == 2, "Amount of func-node-types has changed!");
-
-const char *funcNodeTypeNames[FN_COUNT] = {
-    [FN_BUILDIN_FUNC] = "Buildin-Function",
-    [FN_VARIABLE] = "Variable",
-};
-
-typedef struct
-{
-  e_func_node_type type;
-  u_func_node_as as;
-  node_func_args_t args;
-} node_func_t;
-
-node_func_t node_func_buildin(e_function_type type, node_func_args_t args)
-{
-  return (node_func_t){
-      .type = FN_BUILDIN_FUNC,
-      .as.buildinFunc = type,
-      .args = args,
-  };
-}
-
-node_func_t node_func_variable(string_slice_t val, node_func_args_t args)
-{
-  return (node_func_t){
-      .type = FN_VARIABLE,
-      .as.variableName = val,
-      .args = args,
-  };
-}
-
-typedef struct
-{
+  string_view_t input;
   node_t *child;
-} node_paren_t;
+} node_expression_header_t;
 
 typedef enum
 {
@@ -166,6 +85,7 @@ typedef enum
   CVT_FLOAT,
   CVT_LIST,
   // CVT_MATRIX
+  // CVT_LAMBDA
   // ...
 
   CVT_COUNT,
@@ -419,9 +339,90 @@ typedef struct
 
 typedef struct
 {
-  string_view_t input;
+  e_operator_type type;
+  node_t *lhs;
+  node_t *rhs;
+} node_binop_t;
+
+typedef struct
+{
   node_t *child;
-} node_expression_header_t;
+} node_paren_t;
+
+typedef struct
+{
+  node_t **items;
+  size_t capacity;
+  size_t count;
+} node_func_args_t;
+
+void node_func_args_append(arena_t *arena, node_func_args_t *args, node_t *arg)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(args);
+  ASSERT_NULL(arg);
+  arena_da_append(arena, args, arg);
+}
+
+bool node_func_args_emtpy(node_func_args_t *args)
+{
+  ASSERT_NULL(args);
+  return args->count == 0;
+}
+
+node_t *node_func_args_at(node_func_args_t *args, size_t index)
+{
+  ASSERT_NULL(args);
+  assert(index < args->count);
+  return args->items[index];
+}
+
+typedef enum
+{
+  FN_BUILDIN_FUNC,
+  FN_VARIABLE,
+
+  FN_COUNT
+} e_func_node_type;
+
+static_assert(FN_COUNT == 2, "Amount of func-node-types has changed!");
+
+const char *funcNodeTypeNames[FN_COUNT] = {
+    [FN_BUILDIN_FUNC] = "Buildin-Function",
+    [FN_VARIABLE] = "Variable",
+};
+
+typedef union
+{
+  e_function_type buildinFunc;
+  string_slice_t variableName;
+  // TODO: Maybe add a third type for lambda functions.
+} u_func_node_as;
+
+typedef struct
+{
+  e_func_node_type type;
+  u_func_node_as as;
+  node_func_args_t args;
+} node_func_t;
+
+node_func_t node_func_buildin(e_function_type type, node_func_args_t args)
+{
+  return (node_func_t){
+      .type = FN_BUILDIN_FUNC,
+      .as.buildinFunc = type,
+      .args = args,
+  };
+}
+
+node_func_t node_func_variable(string_slice_t val, node_func_args_t args)
+{
+  return (node_func_t){
+      .type = FN_VARIABLE,
+      .as.variableName = val,
+      .args = args,
+  };
+}
 
 typedef union
 {
@@ -1600,8 +1601,11 @@ bool try_parse_const_variable(eval_context_t *ctx, lexer_t *lexer, bool *isError
 
   if (!expression || *isError)
   {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a variable-assignment!");
+    if (!*isError)
+    {
+      *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a variable-assignment!");
+    }
     return false;
   }
 
@@ -1783,8 +1787,11 @@ bool try_parse_func_variable(eval_context_t *ctx, lexer_t *lexer, bool *isError)
 
   if (!expression || *isError)
   {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a function-definition!");
+    if (!*isError)
+    {
+      *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected an expression after a function-definition!");
+    }
     return false;
   }
 
@@ -2636,11 +2643,24 @@ node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_pre
   return lhs;
 }
 
+// The base function for getting a correctly parsed expression with all the correct operator precedence and associativity.
 node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
 {
   return try_parse_binop(arena, lexer, stackSize, 0, isError);
 }
 
+node_t *try_parse_expr_header(arena_t *arena, node_t *root, token_t *headerStartTok, token_t *headerEndTok)
+{
+  ASSERT_NULL(arena);
+  ASSERT_NULL(root);
+  ASSERT_NULL(headerStartTok);
+  ASSERT_NULL(headerEndTok);
+
+  string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
+  return node_expr_header(arena, headerStartTok->pos, input, root);
+}
+
+// TODO: Combine the two functions below into one function with a flag for the equals sign, because they are almost identical.
 // Example input: "10 * 5 + PI"
 node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError)
 {
@@ -2675,10 +2695,7 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
 
   if (root)
-  {
-    string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
-    root = node_expr_header(arena, headerStartTok->pos, input, root);
-  }
+    root = try_parse_expr_header(arena, root, headerStartTok, headerEndTok);
 
   return root;
 }
@@ -2731,10 +2748,7 @@ node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *i
   token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
 
   if (root)
-  {
-    string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
-    root = node_expr_header(arena, headerStartTok->pos, input, root);
-  }
+    root = try_parse_expr_header(arena, root, headerStartTok, headerEndTok);
 
   return root;
 }

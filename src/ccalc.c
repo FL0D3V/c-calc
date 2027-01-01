@@ -551,8 +551,10 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
 
   printf("CCALC - CLI MODE\n");
   printf("Enter expressions and store variables.\n");
+  printf("\n");
+
   print_available_cli_commands();
-  printf("\n\n");
+  printf("\n");
 
   eval_context_t ctx = {0};
 
