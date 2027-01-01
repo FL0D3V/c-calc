@@ -14,6 +14,25 @@ test_list_mult = test_list * test_list
 
 
 
+# Math functions.
+compare_float(a, b, decimal_places) = abs(a - b) < 10 ^ -decimal_places
+round_float_base(value, decimal_places, factor) = round(value * factor) / factor
+round_float(value, decimal_places) = round_float_base(value, decimal_places, 10 ^ decimal_places)
+
+reduceListRes = reduce(test_list_mult)
+sumlListRes = suml(test_list_mult)
+
+= reduceListRes
+= sumlListRes
+
+= compare_float(reduceListRes, sumlListRes, 10)
+= compare_float(reduceListRes, sumlListRes, 15)
+= round_float(reduceListRes, 5)
+= round_float(reduceListRes, 10)
+= round_float(reduceListRes, 15)
+
+
+
 reduce_split_tree(list, lo, hi) = lo == hi ? list[lo] : reduce_split_tree(list, lo, floor((lo + hi) / 2)) + reduce_split_tree(list, floor((lo + hi) / 2) + 1, hi)
 reduce(list) = reduce_split_tree(list, 0, lenl(list) - 1)
 
@@ -34,17 +53,14 @@ l3 = [1,3,3,4,6]
 
 
 
-cmp_split_tree(l1, l2, lo, hi) = lo == hi ? l1[lo] == l2[lo] : cmp_split_tree(l1, l2, lo, floor((lo + hi) / 2)) == false ? false : cmp_split_tree(l1, l2, floor((lo + hi) / 2) + 1, hi)
-cmp_len(l1, l2, n1, n2) = n1 != n2 ? false : cmp_split_tree(l1, l2, 0, n1 - 1)
-cmp(l1, l2) = cmp_len(l1, l2, lenl(l1), lenl(l2))
+cmp_split_tree(l1, l2, lo, hi, cp) = lo == hi ? compare_float(l1[lo], l2[lo], cp) : cmp_split_tree(l1, l2, lo, floor((lo + hi) / 2), cp) == false ? false : cmp_split_tree(l1, l2, floor((lo + hi) / 2) + 1, hi, cp)
+cmp_len(l1, l2, n1, n2, cp) = n1 != n2 ? false : cmp_split_tree(l1, l2, 0, n1 - 1, cp)
+cmp(l1, l2, cp) = cmp_len(l1, l2, lenl(l1), lenl(l2), cp)
 
-#cmp_base(last, l1, l2, i, n) = last == false || i >= n ? last : cmp_base(l1[i] == l2[i], l1, l2, i + 1, n)
-#cmp_split_tree(l1, l2, n) = cmp_base(true, l1, l2, 0, floor(n / 2)) == false ? false : cmp_base(true, l1, l2, floor(n / 2) + 1, n)
-#cmp_check(l1, l2, n1, n2) = n1 != n2 ? false : cmp_split_tree(l1, l2, n1)
-#cmp(l1, l2) = cmp_check(l1, l2, lenl(l1), lenl(l2))
+cp = 5
 
-= cmp(test_list_mult, test_list)
-= cmp(test_list_mult, test_list * test_list)
-= cmp([1,2,3,4], [1,2,3,4])
-= cmp([1,2,3,4], [1,3,3,4])
-= cmp([1,2,3,4], [1,2,3,4,6])
+= cmp(test_list_mult, test_list, cp)
+= cmp(test_list_mult, test_list * test_list, cp)
+= cmp([1,2,3,4], [1,2,3,4], cp)
+= cmp([1,2,3,4], [1,3,3,4], cp)
+= cmp([1,2,3,4], [1,2,3,4,6], cp)

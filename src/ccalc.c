@@ -572,6 +572,10 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
 
   change_global_program_mode(GPM_FULL_CLI);
 
+  // TODO: Rethink! Shows all loaded expressions from the linked file.
+  if (!eval_context_expressions_empty(&ctx))
+    parser_eval(&ctx);
+
   while (true)
   {
     printf("\033[30m#>\033[0m ");
@@ -652,7 +656,7 @@ bool cli_run(const command_t *self, const char *programName, int argc, char **ar
   }
 
 defer:
-  printf("Stopping program.\n");
+  printf("Stopping...\n");
 
   eval_context_free(&ctx);
   flag_c_free(c);
