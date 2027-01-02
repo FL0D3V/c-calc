@@ -52,7 +52,7 @@ typedef enum
   NT_RANGE_OP,
   NT_CONSTANT,
   NT_BINOP,
-  NT_FUNCTION,
+  NT_FUNCTION_CALL,
   NT_PAREN,
 
   NT_COUNT
@@ -68,7 +68,7 @@ const char *nodeTypeNames[NT_COUNT] = {
     [NT_RANGE_OP] = "list-range",
     [NT_CONSTANT] = "constant",
     [NT_BINOP] = "operator",
-    [NT_FUNCTION] = "function",
+    [NT_FUNCTION_CALL] = "call",
     [NT_PAREN] = "paren",
 };
 
@@ -381,45 +381,59 @@ typedef enum
 {
   FN_BUILDIN_FUNC,
   FN_VARIABLE,
+  FN_LAMBDA,
 
   FN_COUNT
-} e_func_node_type;
+} e_func_call_node_type;
 
-static_assert(FN_COUNT == 2, "Amount of func-node-types has changed!");
+static_assert(FN_COUNT == 3, "Amount of func-call-node-types has changed!");
 
-const char *funcNodeTypeNames[FN_COUNT] = {
-    [FN_BUILDIN_FUNC] = "Buildin-Function",
-    [FN_VARIABLE] = "Variable",
+const char *funcCallNodeTypeNames[FN_COUNT] = {
+    [FN_BUILDIN_FUNC] = "buildin-func",
+    [FN_VARIABLE] = "variable-func",
+    [FN_LAMBDA] = "lambda-func",
 };
 
 typedef union
 {
-  e_function_type buildinFunc;
+  // The buildin function like sqrt(), sin(), cos(), ...
+  e_function_type buildin;
+  // The variable name of the function.
   string_slice_t variableName;
-  // TODO: Maybe add a third type for lambda functions.
-} u_func_node_as;
+  // The callee node of the lambda function.
+  node_t *callee;
+} u_func_call_node_as;
 
 typedef struct
 {
-  e_func_node_type type;
-  u_func_node_as as;
+  e_func_call_node_type type;
+  u_func_call_node_as as;
   node_func_args_t args;
-} node_func_t;
+} node_func_call_t;
 
-node_func_t node_func_buildin(e_function_type type, node_func_args_t args)
+node_func_call_t node_func_call_buildin(e_function_type type, node_func_args_t args)
 {
-  return (node_func_t){
+  return (node_func_call_t){
       .type = FN_BUILDIN_FUNC,
-      .as.buildinFunc = type,
+      .as.buildin = type,
       .args = args,
   };
 }
 
-node_func_t node_func_variable(string_slice_t val, node_func_args_t args)
+node_func_call_t node_func_call_variable(string_slice_t val, node_func_args_t args)
 {
-  return (node_func_t){
+  return (node_func_call_t){
       .type = FN_VARIABLE,
       .as.variableName = val,
+      .args = args,
+  };
+}
+
+node_func_call_t node_func_call_lambda(node_t *callee, node_func_args_t args)
+{
+  return (node_func_call_t){
+      .type = FN_LAMBDA,
+      .as.callee = callee,
       .args = args,
   };
 }
@@ -434,7 +448,7 @@ typedef union
   node_range_op_t rangeOp;
   node_binop_t binop;
   node_paren_t paren;
-  node_func_t func;
+  node_func_call_t func;
 } u_node_as;
 
 struct node
@@ -449,7 +463,6 @@ node_t *base_node(arena_t *arena, line_pos_t pos, e_node_type type)
   ASSERT_NULL(arena);
   assert(type < NT_COUNT);
   node_t *newNode = (node_t *)arena_alloc(arena, sizeof(node_t));
-  memset(newNode, 0, sizeof(*newNode));
   if (!newNode)
     return NULL;
   *newNode = (node_t){
@@ -581,16 +594,6 @@ node_t *node_binop(arena_t *arena, line_pos_t pos, e_operator_type type, node_t 
   return node;
 }
 
-node_t *node_func(arena_t *arena, line_pos_t pos, node_func_t function)
-{
-  ASSERT_NULL(arena);
-  node_t *node = base_node(arena, pos, NT_FUNCTION);
-  if (!node)
-    return NULL;
-  node->as.func = function;
-  return node;
-}
-
 node_t *node_paren(arena_t *arena, line_pos_t pos, node_t *child)
 {
   ASSERT_NULL(arena);
@@ -601,6 +604,16 @@ node_t *node_paren(arena_t *arena, line_pos_t pos, node_t *child)
   node->as.paren = (node_paren_t){
       .child = child,
   };
+  return node;
+}
+
+node_t *node_func_call(arena_t *arena, line_pos_t pos, node_func_call_t function)
+{
+  ASSERT_NULL(arena);
+  node_t *node = base_node(arena, pos, NT_FUNCTION_CALL);
+  if (!node)
+    return NULL;
+  node->as.func = function;
   return node;
 }
 
@@ -1293,13 +1306,6 @@ bool vs_variable_name_exists(node_variable_store_t *vs, string_slice_t *name, st
 
 bool vs_check_variable_name_used_internal_errors(string_slice_t *varName, line_pos_t linePos)
 {
-  // TODO: Rethink! Probably not needed because keyword token isn't of type symbol.
-  // if (ss_is_keyword(varName))
-  // {
-  //   S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin keyword!", varName);
-  //   return true;
-  // }
-
   if (ss_is_math_constant(varName))
   {
     S_ERROR_SS(linePos, "Variable name '" SS_FMT "' overlaps with a buildin math-constant!", varName);
@@ -1515,16 +1521,14 @@ node_t *try_parse_constant(arena_t *arena, lexer_t *lexer);
 node_t *try_parse_unary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, node_t *child, bool *isError);
 node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
-node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
 node_t *try_parse_range_op(arena_t *arena, lexer_t *lexer, size_t *stackSize, line_pos_t pos, node_t *start, e_operator_type opType, bool *isError);
 node_t *try_parse_ternary_statement(arena_t *arena, lexer_t *lexer, size_t *stackSize, line_pos_t pos, node_t *statement, e_operator_type opType, bool *isError);
 node_t *try_parse_binop(arena_t *arena, lexer_t *lexer, size_t *stackSize, e_precedence minPrecedence, bool *isError);
 node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError);
-node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError);
-node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *isError);
-bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign);
+node_t *try_parse_expression_with_options(arena_t *arena, lexer_t *lexer, bool usePrefixEqualsSign, bool *isError);
+bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool usePrefixEqualsSign, bool *isError);
 void parser_execute(eval_context_t *ctx, lexer_t *lexer, bool usePrefixEqualsSign);
 
 // Parser result
@@ -2025,21 +2029,19 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
 
   node_t *resultNode = child;
 
-  // TODO: Maybe implement postfix function calls for variable/lambda function calls
-  //       with (arg1, arg2, ...) left/child must then be the variable/lambda.
-  //       Would then parse probably a ternary type with a value of "argument_tuple" or something like that.
-  //       When evaluating this, check if the child is a constant type of CVT_LAMBDA,
-  //       then execute the function call with the arguments of the "argument_tuple".
-
   // Allows for parsing multiple postfix operators in a row which allows:
   // - testList![2]
   // - [10, 5, 3, 2]![2] = 6
+  // - (x => x + 1)(5) = 6
+  // - sqrt(16) = 4
   while (!lex_at_end(lexer))
   {
     token_t *postfixStartToken = lex_current(lexer);
 
     if (lex_current_is_specific_single_value_operator(lexer, SVO_EXCLAMATION_MARK))
+    {
       resultNode = node_postfix_faculty(arena, postfixStartToken->pos, resultNode);
+    }
     else if (lex_current_is_specific_paren(lexer, PT_OBRACKET))
     {
       if (!lex_can_peek(lexer))
@@ -2091,8 +2093,99 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
 
       resultNode = node_postfix_list_index(arena, postfixStartToken->pos, resultNode, listIndexNode);
     }
+    else if (lex_current_is_specific_paren(lexer, PT_OPAREN))
+    {
+      if (!lex_can_peek(lexer))
+      {
+        *isError = true;
+        S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
+        return NULL;
+      }
+
+      node_func_args_t argsList = {0};
+      token_t *lastTok = NULL;
+
+      do
+      {
+        lex_seek(lexer);
+
+        if (lex_at_end(lexer))
+        {
+          *isError = true;
+          S_ERROR(lex_current_line_pos(lexer), "Expected an argument!");
+          return NULL;
+        }
+
+        if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
+        {
+          *isError = true;
+          S_ERROR(lex_current_line_pos(lexer), "Expected an argument!");
+          return NULL;
+        }
+
+        if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
+        {
+          *isError = true;
+          S_ERROR(lex_current_line_pos(lexer), "Expected an argument!");
+          return NULL;
+        }
+
+        if (lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN) && tok_is_specific_literal(lastTok, CLT_COMMA))
+        {
+          *isError = true;
+          S_ERROR(lex_current_line_pos(lexer), "Expected an argument!");
+          return NULL;
+        }
+
+        if (!lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN))
+        {
+          *isError = true;
+          S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
+          return NULL;
+        }
+
+        ++(*stackSize);
+        node_t *arg = try_parse_expression_base(arena, lexer, stackSize, isError);
+        if (!arg || *isError)
+        {
+          *isError = true;
+          --(*stackSize);
+          return NULL;
+        }
+        --(*stackSize);
+
+        lastTok = lex_current(lexer);
+
+        // Add argument to list.
+        node_func_args_append(arena, &argsList, arg);
+      } while (!lex_at_end(lexer) && lex_current_not_specific_paren(lexer, PT_CPAREN) && lex_current_is_specific_literal(lexer, CLT_COMMA));
+
+      if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
+      {
+        *isError = true;
+        S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
+        return NULL;
+      }
+
+      if (resultNode->type == NT_CONSTANT && resultNode->as.constant.type == CN_VARIABLE)
+      {
+        // Reuse the variable/child node as a direct function call for buildin or variable function types.
+        string_slice_t varName = resultNode->as.constant.as.variableName;
+        e_function_type funcType = ss_to_function_type(&varName);
+        resultNode->type = NT_FUNCTION_CALL;
+        if (funcType != FT_INVALID)
+          resultNode->as.func = node_func_call_buildin(funcType, argsList);
+        else
+          resultNode->as.func = node_func_call_variable(varName, argsList);
+      }
+      else
+      {
+        // Create a new function call node for lambda functions because they take the callee node as a child.
+        resultNode = node_func_call(arena, resultNode->pos, node_func_call_lambda(resultNode, argsList));
+      }
+    }
     else
-      return resultNode;
+      return resultNode; // Default, not a valid postfix operator.
 
     ASSERT_NULL(resultNode);
 
@@ -2100,7 +2193,6 @@ node_t *try_parse_postfix(arena_t *arena, lexer_t *lexer, size_t *stackSize, nod
   }
 
   ASSERT_NULL(resultNode);
-
   return resultNode;
 }
 
@@ -2156,119 +2248,6 @@ node_t *try_parse_paren(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool 
   lex_seek(lexer);
 
   return node_paren(arena, tokOParen->pos, child);
-}
-
-node_t *try_parse_func(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  ASSERT_NULL(stackSize);
-  ASSERT_NULL(isError);
-  assert(lex_is_valid(lexer));
-
-  if (*isError || lex_at_end(lexer))
-    return NULL;
-
-  if (lex_current_not(lexer, TT_SYMBOL))
-    return NULL;
-
-  token_t *funcNameTok = lex_current(lexer);
-
-  if (!lex_can_peek(lexer))
-    return NULL;
-
-  lex_seek(lexer);
-
-  // Maybe its just a variable.
-  if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_OPAREN))
-  {
-    lex_revert_seek(lexer);
-    return NULL;
-  }
-
-  if (!lex_can_peek(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected at least one function argument!");
-    return NULL;
-  }
-
-  node_func_args_t argsList = {0};
-  token_t *lastTok = NULL;
-
-  do
-  {
-    lex_seek(lexer);
-
-    if (lex_at_end(lexer))
-    {
-      *isError = true;
-      S_ERROR(lex_current_line_pos(lexer), "Expected a valid function!");
-      return NULL;
-    }
-
-    if (!lastTok && lex_current_is_specific_literal(lexer, CLT_COMMA))
-    {
-      *isError = true;
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
-      return NULL;
-    }
-
-    if (lastTok && tok_is_specific_literal(lastTok, CLT_COMMA) && lex_current_is_specific_literal(lexer, CLT_COMMA))
-    {
-      *isError = true;
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
-      return NULL;
-    }
-
-    if (lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN) && tok_is_specific_literal(lastTok, CLT_COMMA))
-    {
-      *isError = true;
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
-      return NULL;
-    }
-
-    if (!lastTok && lex_current_is_specific_paren(lexer, PT_CPAREN))
-    {
-      *isError = true;
-      S_ERROR(lex_current_line_pos(lexer), "Expected a function argument!");
-      return NULL;
-    }
-
-    ++(*stackSize);
-    node_t *arg = try_parse_expression_base(arena, lexer, stackSize, isError);
-    if (!arg)
-    {
-      *isError = true;
-      --(*stackSize);
-      return NULL;
-    }
-    --(*stackSize);
-
-    lastTok = lex_current(lexer);
-
-    // Add argument to list.
-    node_func_args_append(arena, &argsList, arg);
-  } while (!lex_at_end(lexer) && lex_current_not_specific_paren(lexer, PT_CPAREN) && lex_current_is_specific_literal(lexer, CLT_COMMA));
-
-  if (lex_at_end(lexer) || lex_current_not_specific_paren(lexer, PT_CPAREN))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected a closing paren!");
-    return NULL;
-  }
-
-  // Checks if the symbol is a valid function name.
-  node_func_t function = {0};
-  e_function_type funcType = ss_to_function_type(&funcNameTok->as.symbol);
-  if (funcType != FT_INVALID)
-    function = node_func_buildin(funcType, argsList);
-  else
-    function = node_func_variable(funcNameTok->as.symbol, argsList);
-
-  lex_seek(lexer);
-
-  return node_func(arena, funcNameTok->pos, function);
 }
 
 node_t *try_parse_list(arena_t *arena, lexer_t *lexer, size_t *stackSize, bool *isError)
@@ -2386,11 +2365,6 @@ node_t *try_parse_primary(arena_t *arena, lexer_t *lexer, size_t *stackSize, boo
 
   if (!node)
     node = try_parse_paren(arena, lexer, stackSize, isError);
-  if (*isError)
-    return NULL;
-
-  if (!node)
-    node = try_parse_func(arena, lexer, stackSize, isError);
   if (*isError)
     return NULL;
 
@@ -2649,20 +2623,8 @@ node_t *try_parse_expression_base(arena_t *arena, lexer_t *lexer, size_t *stackS
   return try_parse_binop(arena, lexer, stackSize, 0, isError);
 }
 
-node_t *try_parse_expr_header(arena_t *arena, node_t *root, token_t *headerStartTok, token_t *headerEndTok)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(root);
-  ASSERT_NULL(headerStartTok);
-  ASSERT_NULL(headerEndTok);
-
-  string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
-  return node_expr_header(arena, headerStartTok->pos, input, root);
-}
-
-// TODO: Combine the two functions below into one function with a flag for the equals sign, because they are almost identical.
-// Example input: "10 * 5 + PI"
-node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool *isError)
+// Example input: "= 10 * 5 + PI" or "10 * 5 + PI"
+node_t *try_parse_expression_with_options(arena_t *arena, lexer_t *lexer, bool usePrefixEqualsSign, bool *isError)
 {
   ASSERT_NULL(arena);
   ASSERT_NULL(lexer);
@@ -2673,6 +2635,32 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
     return NULL;
 
   assert(lex_at_start_of_line(lexer));
+
+  if (usePrefixEqualsSign)
+  {
+    if (!lex_current_is_specific_literal(lexer, CLT_EQUALS))
+    {
+      *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "First token must be an equals sign!");
+      return NULL;
+    }
+
+    if (!lex_can_peek(lexer))
+    {
+      *isError = true;
+      S_ERROR(lex_current_line_pos(lexer), "Expected an expression after the equals sign!");
+      return NULL;
+    }
+
+    lex_seek(lexer);
+
+    if (lex_at_end(lexer))
+    {
+      *isError = true;
+      S_ERROR(lex_last_line_pos(lexer), "Expected an expression after the equals sign!");
+      return NULL;
+    }
+  }
 
   token_t *headerStartTok = lex_current(lexer);
 
@@ -2688,73 +2676,18 @@ node_t *try_parse_expression_without_equals(arena_t *arena, lexer_t *lexer, bool
   {
     *isError = true;
     S_ERROR_SV(lex_current_line_pos(lexer), "Unexpected token: '" SV_FMT "'", &lex_current(lexer)->in);
+    return NULL;
   }
 
   ASSERT_NULL(root);
 
   token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
 
-  if (root)
-    root = try_parse_expr_header(arena, root, headerStartTok, headerEndTok);
-
-  return root;
+  string_view_t input = string_view_new(headerStartTok->in.value, headerEndTok->pos.cursor + headerEndTok->in.length - headerStartTok->pos.cursor);
+  return node_expr_header(arena, headerStartTok->pos, input, root);
 }
 
-// Example input: "= 10 * 5 + PI"
-node_t *try_parse_expression_with_equals(arena_t *arena, lexer_t *lexer, bool *isError)
-{
-  ASSERT_NULL(arena);
-  ASSERT_NULL(lexer);
-  ASSERT_NULL(isError);
-  assert(lex_is_valid(lexer));
-
-  if (*isError || lex_at_end(lexer))
-    return NULL;
-
-  assert(lex_at_start_of_line(lexer));
-
-  if (!lex_current_is_specific_literal(lexer, CLT_EQUALS))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "First token must be an equals sign!");
-    return NULL;
-  }
-
-  if (!lex_can_peek(lexer))
-  {
-    *isError = true;
-    S_ERROR(lex_current_line_pos(lexer), "Expected an expression after the equals sign!");
-    return NULL;
-  }
-
-  token_t *headerStartTok = lex_seek(lexer);
-
-  size_t stackSize = 0;
-  node_t *root = try_parse_expression_base(arena, lexer, &stackSize, isError);
-  assert(stackSize == 0);
-
-  if (*isError)
-    return NULL;
-
-  // Probably not needed but catches all problems if code something wrong in the future.
-  if (!root || !lex_at_end(lexer))
-  {
-    *isError = true;
-    S_ERROR_SV(lex_current_line_pos(lexer), "Unexpected token: '" SV_FMT "'", &lex_current(lexer)->in);
-  }
-
-  ASSERT_NULL(root);
-
-  token_t *headerEndTok = lex_at(lexer, lex_current_pos(lexer) - 1);
-
-  if (root)
-    root = try_parse_expr_header(arena, root, headerStartTok, headerEndTok);
-
-  return root;
-}
-
-// Example input: "= 10 * 5 + PI" or "10 * 5 + PI"
-bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool *isError, bool usePrefixEqualsSign)
+bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool usePrefixEqualsSign, bool *isError)
 {
   ASSERT_NULL(ctx);
   ASSERT_NULL(lexer);
@@ -2764,18 +2697,11 @@ bool try_parse_expression(eval_context_t *ctx, lexer_t *lexer, bool *isError, bo
   if (*isError || lex_at_end(lexer))
     return false;
 
-  node_t *root = NULL;
-
-  if (usePrefixEqualsSign)
-    root = try_parse_expression_with_equals(&ctx->arenaPersistent, lexer, isError);
-  else
-    root = try_parse_expression_without_equals(&ctx->arenaPersistent, lexer, isError);
-
+  node_t *root = try_parse_expression_with_options(&ctx->arenaPersistent, lexer, usePrefixEqualsSign, isError);
   if (!root || *isError)
     return false;
 
   node_exprs_add(&ctx->arenaPersistent, &ctx->exprs, root);
-
   return true;
 }
 
@@ -2803,7 +2729,7 @@ void parser_execute(eval_context_t *ctx, lexer_t *lexer, bool usePrefixEqualsSig
           {
             lex_reset_to_start_of_line(lexer);
 
-            if (!try_parse_expression(ctx, lexer, &isError, usePrefixEqualsSign))
+            if (!try_parse_expression(ctx, lexer, usePrefixEqualsSign, &isError))
             {
               // Unhandled tokens or new-lines will be handled here.
               lex_seek_till_end(lexer);
@@ -3083,7 +3009,6 @@ constant_value_t constant_value_list_sum_operator(arena_t *arena, line_pos_t ope
 
 typedef constant_value_t (*constant_value_reduce_func)(constant_value_t left, constant_value_t right, e_constant_operator_op_err_type *error);
 
-// TODO: Rethink how to compare lists. Should every entry be compared inidiviually or should all numbers be summed up and the result value compared?
 constant_value_t constant_value_list_compare(constant_value_t left, constant_value_t right, constant_value_reduce_func reduceFunc, e_constant_operator_op_err_type *error)
 {
   ASSERT_NULL(reduceFunc);
@@ -3679,12 +3604,7 @@ constant_value_t constant_value_smaller_than(constant_value_t left, constant_val
     return constant_value_boolean(left.as.floatValue < right.as.floatValue);
   }
   case CVT_LIST:
-  {
-    // TODO: Rethink!
-    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    // return constant_value_integer(0);
     return constant_value_list_compare(left, right, constant_value_smaller_than, error);
-  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3725,12 +3645,7 @@ constant_value_t constant_value_bigger_than(constant_value_t left, constant_valu
     return constant_value_boolean(left.as.floatValue > right.as.floatValue);
   }
   case CVT_LIST:
-  {
-    // TODO: Rethink!
-    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    // return constant_value_integer(0);
     return constant_value_list_compare(left, right, constant_value_bigger_than, error);
-  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3775,12 +3690,7 @@ constant_value_t constant_value_equals_equals(constant_value_t left, constant_va
     return constant_value_boolean(left.as.floatValue == right.as.floatValue);
   }
   case CVT_LIST:
-  {
-    // TODO: Rethink!
-    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    // return constant_value_integer(0);
     return constant_value_list_compare(left, right, constant_value_equals_equals, error);
-  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3825,12 +3735,7 @@ constant_value_t constant_value_not_equals(constant_value_t left, constant_value
     return constant_value_boolean(left.as.floatValue != right.as.floatValue);
   }
   case CVT_LIST:
-  {
-    // TODO: Rethink!
-    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    // return constant_value_integer(0);
     return constant_value_list_compare(left, right, constant_value_not_equals, error);
-  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3871,12 +3776,7 @@ constant_value_t constant_value_smaller_than_or_equals(constant_value_t left, co
     return constant_value_boolean(left.as.floatValue <= right.as.floatValue);
   }
   case CVT_LIST:
-  {
-    // TODO: Rethink!
-    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    // return constant_value_integer(0);
     return constant_value_list_compare(left, right, constant_value_smaller_than_or_equals, error);
-  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -3917,12 +3817,7 @@ constant_value_t constant_value_bigger_than_or_equals(constant_value_t left, con
     return constant_value_boolean(left.as.floatValue >= right.as.floatValue);
   }
   case CVT_LIST:
-  {
-    // TODO: Rethink!
-    // *error = COE_OPERATION_NOT_POSSIBLE_WITH_LEFT_TYPE;
-    // return constant_value_integer(0);
     return constant_value_list_compare(left, right, constant_value_bigger_than_or_equals, error);
-  }
   case CVT_COUNT:
   default:
     UNREACHABLE("Invalid constant-value-type!");
@@ -5894,7 +5789,8 @@ node_t *ast_eval_constant(eval_context_t *ctx, node_t *expr)
 
     assert(!resNode || (resNode->type == NT_CONSTANT && resNode->as.constant.type == CN_VALUE));
 
-    // TODO: When implementing arena-rewinding change the arena to the persistent arena!
+    // Deep copy the result node into the persistent arena if the variable is a constant variable definition and the cached expression is not set yet.
+    // This ensures that the cached expression is stored in the persistent arena and can be reused for future evaluations without needing to re-evaluate the variable's expression.
     if (resNode && variable->type == NV_CONST_VARIABLE_DEFINITION && !variable->as.varDef.cachedExpression)
     {
       variable->as.varDef.cachedExpression = deep_copy_const_node(&ctx->arenaPersistent, resNode);
@@ -6098,14 +5994,14 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_t *expr)
     node_binop_t *binop = &expr->as.binop;
     return ast_eval_binop(ctx, expr->pos, binop->type, binop->lhs, binop->rhs);
   }
-  case NT_FUNCTION:
+  case NT_FUNCTION_CALL:
   {
-    node_func_t *funcNode = &expr->as.func;
+    node_func_call_t *funcNode = &expr->as.func;
     switch (funcNode->type)
     {
     case FN_BUILDIN_FUNC:
     {
-      return ast_eval_buildin_func(ctx, expr->pos, funcNode->as.buildinFunc, &funcNode->args);
+      return ast_eval_buildin_func(ctx, expr->pos, funcNode->as.buildin, &funcNode->args);
     }
     case FN_VARIABLE:
     {
@@ -6159,6 +6055,13 @@ node_t *ast_eval_ex(eval_context_t *ctx, node_t *expr)
       vs_pop_func_args(&ctx->vs, varFuncDef);
 
       return arena_rewind_and_preserve_constant(&ctx->arenaEval, mark, expr->pos, resultNode);
+    }
+    case FN_LAMBDA:
+    {
+      // TODO: Implement!
+      E_ERROR(expr->pos, "Lambda functions are not supported yet!");
+      // E_ERROR(expr->pos, "Not a callable type!");
+      return NULL;
     }
     case FN_COUNT:
     default:
@@ -6592,9 +6495,9 @@ void print_node_ex(eval_context_t *ctx, node_t *node, bool indented, size_t dept
     printf(")");
   }
   break;
-  case NT_FUNCTION:
+  case NT_FUNCTION_CALL:
   {
-    node_func_t *funcNode = &node->as.func;
+    node_func_call_t *funcNode = &node->as.func;
 
     bool isError = false;
 
@@ -6604,10 +6507,10 @@ void print_node_ex(eval_context_t *ctx, node_t *node, bool indented, size_t dept
     {
     case FN_BUILDIN_FUNC:
     {
-      if (funcNode->as.buildinFunc >= FT_COUNT)
+      if (funcNode->as.buildin >= FT_COUNT)
         UNREACHABLE("Invalid function-type!");
 
-      printf("%s(", functionTypeIdentifiers[funcNode->as.buildinFunc]);
+      printf("%s(", functionTypeIdentifiers[funcNode->as.buildin]);
     }
     break;
     case FN_VARIABLE:
@@ -6630,6 +6533,25 @@ void print_node_ex(eval_context_t *ctx, node_t *node, bool indented, size_t dept
         isError = true;
         break;
       }
+
+      printf("(");
+    }
+    break;
+    case FN_LAMBDA:
+    {
+      node_t *callee = funcNode->as.callee;
+      ASSERT_NULL(callee);
+
+      bool isChildConst = node_is_const(ctx, callee);
+
+      printf("%s(", funcCallNodeTypeNames[funcNode->type]);
+      if (indented && !isChildConst)
+        printf("\n");
+      print_node_ex(ctx, callee, indented, !isChildConst ? depth + 1 : 0);
+      if (indented && !isChildConst)
+        printf("\n");
+      _PRINT_DEPTH_SPACES(indented, !isChildConst ? depth : 0);
+      printf(") -> ");
 
       printf("(");
     }
@@ -6885,7 +6807,7 @@ bool execute_test(eval_context_t *ctx, node_test_t *test, bool verbose, bool ind
 
   node_t *generatedTree = NULL;
   if (!genIsError)
-    generatedTree = try_parse_expression_without_equals(&ctx->arenaPersistent, &lexer, &genIsError);
+    generatedTree = try_parse_expression_with_options(&ctx->arenaPersistent, &lexer, false, &genIsError);
   if (genIsError || !generatedTree)
     genIsError = true;
 

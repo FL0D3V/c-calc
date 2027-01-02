@@ -956,7 +956,7 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
           .expectedResult = 102.30258,
           .expressionTree = node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 5}, OP_ADD,
                                        node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 1}, node_constant_integer(100)),
-                                       node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 7}, node_func_buildin(FT_LN, test2ArgsList1))),
+                                       node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 7}, node_func_call_buildin(FT_LN, test2ArgsList1))),
       },
       // Test 3
       {
@@ -966,15 +966,15 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
                                        node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 25}, OP_ADD,
                                                   node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 8}, OP_ADD,
                                                              node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 1}, node_constant_float(100.53L)),
-                                                             node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 10}, node_func_buildin(FT_SQRT, test3ArgsList1))),
+                                                             node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 10}, node_func_call_buildin(FT_SQRT, test3ArgsList1))),
                                                   node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 46}, OP_DIV,
-                                                             node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 27}, node_func_buildin(FT_COS, test3ArgsList2)),
+                                                             node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 27}, node_func_call_buildin(FT_COS, test3ArgsList2)),
                                                              node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 48}, node_constant_float(8.3L)))),
                                        node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 66}, OP_ADD,
                                                   node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 61}, OP_SUB,
-                                                             node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 54}, node_func_buildin(FT_LN, test3ArgsList3)),
+                                                             node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 54}, node_func_call_buildin(FT_LN, test3ArgsList3)),
                                                              node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 63}, node_constant_buildin_const(MC_PI))),
-                                                  node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 68}, node_func_buildin(FT_LN, test3ArgsList4)))),
+                                                  node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 68}, node_func_call_buildin(FT_LN, test3ArgsList4)))),
       },
       // Test 4
       {
@@ -985,7 +985,7 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
           .expectedResult = 573.28058,
           .expressionTree = node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 6}, OP_MUL,
                                        node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 1}, node_constant_float(10.5L)),
-                                       node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 8}, node_func_buildin(FT_EXP, test4ArgsList1))),
+                                       node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 8}, node_func_call_buildin(FT_EXP, test4ArgsList1))),
       },
       // Test 5
       {
@@ -1084,7 +1084,7 @@ bool test_run(const command_t *self, const char *programName, int argc, char **a
                                                              node_binop(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 10}, OP_ADD,
                                                                         node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 8}, node_constant_integer(2)),
                                                                         node_constant(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 12}, node_constant_integer(3))))),
-                                       node_func(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 17}, node_func_buildin(FT_ATAN2, test11ArgsList1))),
+                                       node_func_call(&ctx.arenaPersistent, (line_pos_t){.row = 1, .col = 17}, node_func_call_buildin(FT_ATAN2, test11ArgsList1))),
       },
       // Test 12
       {
